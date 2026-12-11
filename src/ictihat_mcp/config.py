@@ -1,0 +1,79 @@
+"""Ortam değişkenlerinden ayar. Tek yapılandırma noktası; kaynaklar
+kendi env ön ekleriyle hız sınırlarını buradan okur."""
+
+import os
+from dataclasses import dataclass, field
+from pathlib import Path
+
+
+def _env_float(name: str, default: float) -> float:
+    raw = os.getenv(name)
+    if raw is None:
+        return default
+    try:
+        return float(raw)
+    except ValueError:
+        return default
+
+
+def _env_int(name: str, default: int) -> int:
+    raw = os.getenv(name)
+    if raw is None:
+        return default
+    try:
+        return int(raw)
+    except ValueError:
+        return default
+
+
+def _env_bool(name: str, default: bool) -> bool:
+    raw = os.getenv(name)
+    if raw is None:
+        return default
+    return raw.strip().lower() in {"1", "true", "yes", "on"}
+
+
+@dataclass(frozen=True)
+class SourceRate:
+    capacity: float = 1.0
+    refill_per_s: float = 1 / 3.5  # ~3,5 sn'de bir istek
+    max_wait_s: float = 8.0
+
+
+@dataclass(frozen=True)
+class Settings:
+    sources: tuple[str, ...] = ("bedesten", "aym", "emsal")
+    request_timeout_s: float = 60.0
+    chunk_size: int = 5000
+    cache_enabled: bool = True
+    cache_dir: Path = field(
+        default_factory=lambda: Path(os.getenv("ICTIHAT_CACHE_DIR", Path.home() / ".cache" / "ictihat-mcp" / "documents"))
+    )
+    rates: dict[str, SourceRate] = field(default_factory=dict)
+    source_options: dict[str, dict] = field(default_factory=dict)
+
+    def rate_for(self, source: str) -> SourceRate:
+        if source in self.rates:
+            return self.rates[source]
+        prefix = source.upper()
+        return SourceRate(
+            capacity=_env_float(f"{prefix}_RATE_CAPACITY", 1.0),
+            refill_per_s=1.0 / _env_float(f"{prefix}_RATE_REFILL_S", 3.5),
+            max_wait_s=_env_float(f"{prefix}_RATE_MAX_WAIT_S", 8.0),
+        )
+
+
+def load_settings() -> Settings:
+    raw_sources = os.getenv("ICTIHAT_SOURCES", "bedesten,aym,emsal")
+    sources = tuple(s.strip().lower() for s in raw_sources.split(",") if s.strip())
+    if not sources:
+        sources = ("bedesten", "aym", "emsal")
+    return Settings(
+        sources=sources,
+        request_timeout_s=_env_float("ICTIHAT_TIMEOUT_S", 60.0),
+        chunk_size=_env_int("ICTIHAT_CHUNK_SIZE", 5000),
+        cache_enabled=_env_bool("ICTIHAT_CACHE", True),
+        source_options={
+            "emsal": {"verify": _env_bool("EMSAL_VERIFY", True)},
+        },
+    )

@@ -1,0 +1,177 @@
+"""Bedesten (bedesten.adalet.gov.tr) adaptörü.
+
+Tek API; Yargıtay, Danıştay, yerel hukuk, istinaf hukuk ve KYB
+kararlarını kapsar. Yük desenleri upstream yargi-mcp'den (MIT) doğrulanmış
+biçimiyle alındı; HTTP/rate-limit/cache davranışı çekirdekten gelir.
+"""
+
+import base64
+from typing import Any, Optional
+
+from ..config import Settings
+from ..core.cache import DocumentCache
+from ..core.errors import NotFound, UpstreamError
+from ..core.http import BaseSourceClient
+from ..core.markdown import bytes_to_markdown
+from ..core.models import DecisionDocument, SearchHit, SearchResult
+
+COURT_TYPES = ("YARGITAYKARARI", "DANISTAYKARAR", "YERELHUKUK", "ISTINAFHUKUK", "KYB")
+
+_COUNCILS = {
+    "HGK": "Hukuk Genel Kurulu",
+    "CGK": "Ceza Genel Kurulu",
+    "BGK": "Büyük Genel Kurulu",
+    "HBK": "Hukuk Daireleri Başkanlar Kurulu",
+    "CBK": "Ceza Daireleri Başkanlar Kurulu",
+    "DBGK": "Büyük Gen.Kur.",
+    "IDDK": "İdare Dava Daireleri Kurulu",
+    "VDDK": "Vergi Dava Daireleri Kurulu",
+    "IBK": "İçtihatları Birleştirme Kurulu",
+    "IIK": "İdari İşler Kurulu",
+    "DBK": "Başkanlar Kurulu",
+    "AYIM": "Askeri Yüksek İdare Mahkemesi",
+    "AYIMDK": "Askeri Yüksek İdare Mahkemesi Daireler Kurulu",
+    "AYIMB": "Askeri Yüksek İdare Mahkemesi Başsavcılığı",
+    "AYIM1": "Askeri Yüksek İdare Mahkemesi 1. Daire",
+    "AYIM2": "Askeri Yüksek İdare Mahkemesi 2. Daire",
+    "AYIM3": "Askeri Yüksek İdare Mahkemesi 3. Daire",
+}
+
+CHAMBERS: dict[str, str] = {
+    **{f"H{i}": f"{i}. Hukuk Dairesi" for i in range(1, 24)},
+    **{f"C{i}": f"{i}. Ceza Dairesi" for i in range(1, 24)},
+    **{f"D{i}": f"{i}. Daire" for i in range(1, 18)},
+    **_COUNCILS,
+}
+
+
+class BedestenSource(BaseSourceClient):
+    name = "bedesten"
+    base_url = "https://bedesten.adalet.gov.tr"
+    headers = {
+        "Content-Type": "application/json; charset=utf-8",
+        "AdaletApplicationName": "UyapMevzuat",
+        "Origin": "https://mevzuat.adalet.gov.tr",
+        "Referer": "https://mevzuat.adalet.gov.tr/",
+    }
+
+    def __init__(self, settings: Settings, cache: DocumentCache):
+        super().__init__(settings)
+        self.cache = cache
+
+    @staticmethod
+    def _build_payload(
+        phrase: str,
+        *,
+        court_types: list[str],
+        chamber: str,
+        page: int,
+        page_size: int,
+        date_start: Optional[str],
+        date_end: Optional[str],
+    ) -> dict[str, Any]:
+        data: dict[str, Any] = {
+            "pageSize": max(1, min(int(page_size), 10)),
+            "pageNumber": max(1, int(page)),
+            "itemTypeList": [t for t in court_types if t in COURT_TYPES] or ["YARGITAYKARARI"],
+            "phrase": phrase,
+            "sortFields": ["KARAR_TARIHI"],
+            "sortDirection": "desc",
+        }
+        full_chamber = CHAMBERS.get((chamber or "ALL").upper())
+        if full_chamber:
+            data["birimAdi"] = full_chamber
+        if date_start:
+            data["kararTarihiStart"] = date_start
+        if date_end:
+            data["kararTarihiEnd"] = date_end
+        return {"data": data, "applicationName": "UyapMevzuat", "paging": True}
+
+    @staticmethod
+    def _parse_search(payload: Any, *, page: int, page_size: int) -> SearchResult:
+        data = (payload or {}).get("data") or {}
+        hits: list[SearchHit] = []
+        for item in data.get("emsalKararList") or []:
+            doc_id = str(item.get("documentId") or "")
+            if not doc_id:
+                continue
+            item_type = item.get("itemType") or {}
+            case_no = None
+            if item.get("esasNoYil") and item.get("esasNoSira"):
+                case_no = f"{item['esasNoYil']}/{item['esasNoSira']}"
+            decision_no = item.get("kararNo") or (
+                f"{item['kararNoYil']}/{item['kararNoSira']}"
+                if item.get("kararNoYil") and item.get("kararNoSira")
+                else None
+            )
+            hits.append(
+                SearchHit(
+                    source="bedesten",
+                    doc_id=doc_id,
+                    court=item_type.get("description") or item_type.get("name"),
+                    chamber=item.get("birimAdi"),
+                    case_no=case_no or item.get("esasNo"),
+                    decision_no=str(decision_no) if decision_no else None,
+                    date=item.get("kararTarihiStr") or item.get("kararTarihi"),
+                    url=f"https://mevzuat.adalet.gov.tr/ictihat/{doc_id}",
+                )
+            )
+        return SearchResult(
+            source="bedesten",
+            total=int(data.get("total") or 0),
+            page=page,
+            page_size=page_size,
+            hits=hits,
+        )
+
+    async def search(
+        self,
+        query: str,
+        *,
+        court_types: Optional[list[str]] = None,
+        chamber: str = "ALL",
+        page: int = 1,
+        page_size: int = 10,
+        date_start: Optional[str] = None,
+        date_end: Optional[str] = None,
+    ) -> SearchResult:
+        payload = self._build_payload(
+            query,
+            court_types=court_types or ["YARGITAYKARARI"],
+            chamber=chamber,
+            page=page,
+            page_size=page_size,
+            date_start=date_start,
+            date_end=date_end,
+        )
+        raw = await self.post_json("/emsal-karar/searchDocuments", payload)
+        return self._parse_search(raw, page=page, page_size=page_size)
+
+    async def get_document(self, doc_id: str) -> DecisionDocument:
+        cached = self.cache.get(self.name, doc_id)
+        if cached is not None:
+            return cached
+        raw = await self.post_json(
+            "/emsal-karar/getDocumentContent",
+            {"data": {"documentId": doc_id}, "applicationName": "UyapMevzuat"},
+        )
+        data = (raw or {}).get("data") or {}
+        content_b64 = data.get("content")
+        mime = data.get("mimeType") or ""
+        if not content_b64:
+            raise NotFound(f"bedesten: belge bulunamadı: {doc_id}")
+        try:
+            content = base64.b64decode(content_b64)
+        except Exception as exc:
+            raise UpstreamError(f"bedesten: base64 çözülemedi: {exc}", source=self.name) from exc
+        markdown = await bytes_to_markdown(content, mime)
+        doc = DecisionDocument(
+            source=self.name,
+            doc_id=doc_id,
+            url=f"https://mevzuat.adalet.gov.tr/ictihat/{doc_id}",
+            mime_type=mime,
+            markdown=markdown,
+            total_chars=len(markdown),
+        )
+        self.cache.put(doc)
+        return doc

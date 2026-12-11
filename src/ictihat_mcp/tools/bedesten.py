@@ -1,0 +1,52 @@
+"""Bedesten tool'ları: tek API ile Yargıtay/Danıştay/yerel/istinaf/KYB."""
+
+from typing import Optional
+
+from fastmcp import FastMCP
+
+from ..core.errors import IctihatError
+from ..core.models import DocumentPage, SearchResult
+from ..sources.bedesten import COURT_TYPES, BedestenSource
+from .common import document_page, tool_error_message
+
+
+def register(app: FastMCP, source: BedestenSource, chunk_size: int) -> None:
+    @app.tool(tags={"bedesten", "ictihat"})
+    async def search_bedesten(
+        query: str,
+        court_types: Optional[list[str]] = None,
+        chamber: str = "ALL",
+        page: int = 1,
+        page_size: int = 10,
+        date_start: Optional[str] = None,
+        date_end: Optional[str] = None,
+    ) -> SearchResult:
+        """Bedesten'de karar ara (Yargıtay, Danıştay, yerel hukuk, istinaf, KYB).
+
+        query: Arama ifadesi. Çift tırnak tam ifade, +zorunlu, -hariç sözdizimi desteklenir.
+        court_types: Alt küme seçilebilir; örn. ["YARGITAYKARARI"] (varsayılan).
+        chamber: Daire kodu (ALL, H1-H23, C1-C23, D1-D17, HGK, CGK, DBGK...).
+            Kod listesi için: bkz. sources/bedesten.py CHAMBERS.
+        date_start/date_end: ISO 8601 tarih aralığı (örn. 2024-01-01).
+        """
+        try:
+            return await source.search(
+                query,
+                court_types=court_types,
+                chamber=chamber,
+                page=page,
+                page_size=page_size,
+                date_start=date_start,
+                date_end=date_end,
+            )
+        except IctihatError as exc:
+            raise RuntimeError(tool_error_message(exc)) from exc
+
+    @app.tool(tags={"bedesten", "belge"})
+    async def get_bedesten_document(doc_id: str, page: int = 1) -> DocumentPage:
+        """Bedesten kararının tam metnini sayfalı Markdown olarak getirir.
+
+        doc_id: search_bedesten sonucundaki documentId.
+        page: 1-tabanlı sayfa (varsayılan 5000 karakterlik parçalar).
+        """
+        return await document_page(source, doc_id, page, chunk_size)

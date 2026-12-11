@@ -1,0 +1,88 @@
+# ictihat-mcp
+
+Türk içtihat kaynakları için **modüler** bir MCP sunucusu. Upstream `yargi-mcp`
+deneyiminin üzerine, daha iyi mimariyle sıfırdan yazıldı: ortak çekirdek
+(HTTP tabanı, genelleştirilmiş token bucket, ortak modeller, disk cache)
++ ince kaynak adaptörleri + kaynak başına tool modülleri.
+
+## Kaynaklar (MVP)
+
+| Kaynak | Kapsam |
+|---|---|
+| `bedesten` | Bedesten API: Yargıtay, Danıştay, yerel hukuk, istinaf, KYB kararları |
+| `aym` | Anayasa Mahkemesi Kararlar Bilgi Bankası: NormDenetimi + BireyselBaşvuru |
+| `emsal` | UYAP Emsal kararları (adaptör hazır; canlı endpoint durumu aşağıda) |
+
+Yeni kaynak eklemek: `sources/` altına adaptör + `tools/` altına kayıt +
+`FACTORIES`/`_REGISTRARS` sözlüklerine birer satır.
+
+> **Durum notu (12 Ara 2026):** Bedesten ve AYM canlıda doğrulandı
+> (arama + belge getirme uçtan uca çalışıyor). Emsal'de upstream'in
+> kullandığı `/aramadetaylist` endpoint'i sitenin SPA geçişiyle 405
+> dönüyor; adaptör upstream sözleşmesine göre yazılıp fixture testleriyle
+> doğrulandı ama canlı keşif (yeni gateway yolu) henüz yapılmadı.
+> İstenirse `ICTIHAT_SOURCES=bedesten,aym` ile kapatılabilir.
+
+## Araçlar (tool'lar)
+
+Her kaynak için bir arama ve bir belge aracı:
+
+- `search_bedesten` / `get_bedesten_document`
+- `search_aym` / `get_aym_document`
+- `search_emsal` / `get_emsal_document`
+
+Belge araçları tam metni **sayfalı** döndürür (varsayılan 5000 karakter;
+`ICTIHAT_CHUNK_SIZE`). Karar metinleri disk cache'inde tutulur
+(`~/.cache/ictihat-mcp/documents`), ikinci çağrıda kaynağa gidilmez.
+
+## Kurulum / çalıştırma
+
+```bash
+uv sync
+uv run ictihat-mcp            # stdio MCP sunucusu
+uv run pytest                 # testler (canlı API gerektirmez)
+```
+
+MCP istemci ayarı (örn. OpenCode / Claude Desktop):
+
+```json
+{
+  "mcp": {
+    "ictihat": {
+      "type": "local",
+      "command": ["uv", "--directory", "/home/keke/Applications/ictihat-mcp", "run", "ictihat-mcp"]
+    }
+  }
+}
+```
+
+## Ayarlar (env)
+
+| Değişken | Varsayılan | Anlam |
+|---|---|---|
+| `ICTIHAT_SOURCES` | `bedesten,aym,emsal` | Açık kaynaklar (virgüllü) |
+| `ICTIHAT_TIMEOUT_S` | `60` | İstek zaman aşımı |
+| `ICTIHAT_CHUNK_SIZE` | `5000` | Belge sayfa boyutu |
+| `ICTIHAT_CACHE` | `1` | Disk cache açık mı |
+| `ICTIHAT_CACHE_DIR` | `~/.cache/ictihat-mcp/documents` | Cache dizini |
+| `<KAYNAK>_RATE_*` | kapasite 1, dolum 3,5 sn | Kaynak başına hız sınırı; örn. `BEDESTEN_RATE_REFILL_S`. Ad kalıbı: `<KAYNAK>_RATE_CAPACITY`, `<KAYNAK>_RATE_REFILL_S`, `<KAYNAK>_RATE_MAX_WAIT_S` |
+| `EMSAL_VERIFY` | `1` | Emsal TLS doğrulaması (sertifika sorununda `0`) |
+
+## Mimari notlar
+
+- `core/http.py` `BaseSourceClient`: tembel httpx istemcisi, token bucket,
+  429 → yapılandırılmış `RateLimited`, sınırlı yeniden deneme.
+- `core/ratelimit.py`: Bedesten/Emsal için upstream'de kopyalanmış sınıfın
+  tek genelleştirilmiş hâli.
+- `core/models.py`: kaynaktan bağımsız `SearchHit` / `SearchResult` /
+  `DecisionDocument` / `DocumentPage` şemaları.
+- `core/markdown.py`: hafif HTML→Markdown (markdownify) + PDF (pypdf);
+  MarkItDown'ın ağır bağımlılık zinciri yok.
+- Yük desenleri (Bedesten/UYAP/AYM KBB) `saidsurucu/yargi-mcp` (MIT)
+  projesinden doğrulanarak alındı; kod bu projede yeniden yazıldı.
+
+## Canlı duman testi
+
+```bash
+uv run python scripts/live_smoke.py   # her kaynakta 1 arama + 1 belge (canlı, yavaş olabilir)
+```
