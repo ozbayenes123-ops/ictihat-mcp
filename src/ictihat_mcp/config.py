@@ -54,7 +54,7 @@ _SOURCE_DEFAULTS: dict[str, tuple[float, float, float]] = {
 
 @dataclass(frozen=True)
 class Settings:
-    sources: tuple[str, ...] = ("bedesten", "aym", "emsal", "kik", "sayistay")
+    sources: tuple[str, ...] = ("bedesten", "aym", "emsal", "kik")
     request_timeout_s: float = 60.0
     chunk_size: int = 5000
     cache_enabled: bool = True
@@ -79,10 +79,11 @@ class Settings:
 
 
 def load_settings() -> Settings:
-    raw_sources = os.getenv("ICTIHAT_SOURCES", "bedesten,aym,emsal,kik,sayistay")
+    # Sayıştay adaptörü duruyor ama varsayılan değil: istenirse ICTIHAT_SOURCES'a eklenir.
+    raw_sources = os.getenv("ICTIHAT_SOURCES", "bedesten,aym,emsal,kik")
     sources = tuple(s.strip().lower() for s in raw_sources.split(",") if s.strip())
     if not sources:
-        sources = ("bedesten", "aym", "emsal", "kik", "sayistay")
+        sources = ("bedesten", "aym", "emsal", "kik")
     return Settings(
         sources=sources,
         request_timeout_s=_env_float("ICTIHAT_TIMEOUT_S", 60.0),
