@@ -1,4 +1,6 @@
-import numpy as np
+import pytest
+
+np = pytest.importorskip("numpy", reason="embedding yolu numpy ister; lexical yol bağımsızdır")
 
 from ictihat_mcp.core.embedding import VectorStore, chunk_key, cosine_topk
 from ictihat_mcp.core.semantic import Chunk, search_index_embedded

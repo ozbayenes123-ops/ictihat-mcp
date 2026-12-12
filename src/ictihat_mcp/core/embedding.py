@@ -9,8 +9,7 @@ böylece yalnızca yeni/değişen parçalar yeniden gömülür.
 import hashlib
 import logging
 from pathlib import Path
-
-import numpy as np
+from typing import Any
 
 logger = logging.getLogger(__name__)
 
@@ -36,7 +35,9 @@ class FastEmbedder:
             self._model = TextEmbedding(model_name=self.model_name)
         return self._model
 
-    def embed(self, texts: list[str]) -> np.ndarray:
+    def embed(self, texts: list[str]) -> Any:
+        import numpy as np
+
         if not texts:
             return np.empty((0, 0), dtype=np.float32)
         vectors = list(self._ensure().embed(texts))
@@ -52,7 +53,9 @@ class VectorStore:
         self.path = directory / f"{slug}.npz"
         self.dir.mkdir(parents=True, exist_ok=True)
 
-    def load(self) -> tuple[list[str], np.ndarray]:
+    def load(self) -> tuple[list[str], Any]:
+        import numpy as np
+
         if not self.path.exists():
             return [], np.empty((0, 0), dtype=np.float32)
         try:
@@ -63,14 +66,18 @@ class VectorStore:
             logger.warning("vektör cache okunamadı, yeniden kurulacak: %s", self.path)
             return [], np.empty((0, 0), dtype=np.float32)
 
-    def save(self, keys: list[str], vectors: np.ndarray) -> None:
+    def save(self, keys: list[str], vectors: Any) -> None:
+        import numpy as np
+
         tmp = self.path.with_suffix(".tmp.npz")
         np.savez(tmp, keys=np.asarray(keys), vectors=vectors)
         tmp.replace(self.path)
 
 
-def cosine_topk(query_vec: np.ndarray, matrix: np.ndarray, top_k: int) -> list[tuple[int, float]]:
+def cosine_topk(query_vec: Any, matrix: Any, top_k: int) -> list[tuple[int, float]]:
     """(satır, skor) çiftlerini azalan sırada döndürür."""
+    import numpy as np
+
     if matrix.size == 0 or query_vec.size == 0:
         return []
     q = query_vec / (np.linalg.norm(query_vec) + 1e-12)
