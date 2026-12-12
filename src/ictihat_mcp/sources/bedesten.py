@@ -163,7 +163,8 @@ class BedestenSource(BaseSourceClient):
         date_end: Optional[str] = None,
     ) -> SearchResult:
         # Sorgu zekâsı: tırnak/+/- söz dizimi doğru kurulup Bedesten'e öyle gider.
-        phrase = build_bedesten_phrase(parse_query(query))
+        spec = parse_query(query)
+        phrase = build_bedesten_phrase(spec)
         payload = self._build_payload(
             phrase,
             court_types=court_types or ["YARGITAYKARARI"],
@@ -174,7 +175,24 @@ class BedestenSource(BaseSourceClient):
             date_end=date_end,
         )
         raw = await self.post_json("/emsal-karar/searchDocuments", payload)
-        return self._parse_search(raw, page=page, page_size=page_size)
+        result = self._parse_search(raw, page=page, page_size=page_size)
+        if result.total == 0 and spec.phrases:
+            # Bedesten tam-ifadesi kırılgan: bulunamazsa kelimelere gevşek düş.
+            loose = " ".join(
+                p for p in [*spec.phrases, *spec.all_positive_terms]
+            )
+            payload = self._build_payload(
+                loose,
+                court_types=court_types or ["YARGITAYKARARI"],
+                chamber=chamber,
+                page=page,
+                page_size=page_size,
+                date_start=date_start,
+                date_end=date_end,
+            )
+            raw = await self.post_json("/emsal-karar/searchDocuments", payload)
+            result = self._parse_search(raw, page=page, page_size=page_size)
+        return result
 
     async def get_document(self, doc_id: str) -> DecisionDocument:
         cached = self.cache.get(self.name, doc_id)
