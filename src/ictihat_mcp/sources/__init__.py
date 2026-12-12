@@ -8,12 +8,14 @@ from .aym import AymSource
 from .bedesten import BedestenSource
 from .emsal import EmsalSource
 from .kik import KikSource
+from .sayistay import SayistaySource
 
 FACTORIES = {
     "bedesten": BedestenSource,
     "aym": AymSource,
     "emsal": EmsalSource,
     "kik": KikSource,
+    "sayistay": SayistaySource,
 }
 
 

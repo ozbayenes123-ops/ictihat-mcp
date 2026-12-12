@@ -4,13 +4,14 @@ Kapalı kaynakların tool'u yüklenmez (bağlam şişmesi yok)."""
 from fastmcp import FastMCP
 
 from ..config import Settings
-from . import aym, bedesten, emsal, kik, semantic
+from . import aym, bedesten, emsal, kik, sayistay, semantic
 
 _REGISTRARS = {
     "bedesten": bedesten.register,
     "aym": aym.register,
     "emsal": emsal.register,
     "kik": kik.register,
+    "sayistay": sayistay.register,
 }
 
 
