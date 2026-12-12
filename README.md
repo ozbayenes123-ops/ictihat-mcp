@@ -78,6 +78,14 @@ MCP istemci ayarı (örn. OpenCode / Claude Desktop):
 | `ICTIHAT_CACHE_DIR` | `~/.cache/ictihat-mcp/documents` | Cache dizini |
 | `<KAYNAK>_RATE_*` | kapasite 1, dolum 3,5 sn | Kaynak başına hız sınırı; örn. `BEDESTEN_RATE_REFILL_S`. Ad kalıbı: `<KAYNAK>_RATE_CAPACITY`, `<KAYNAK>_RATE_REFILL_S`, `<KAYNAK>_RATE_MAX_WAIT_S` |
 | `EMSAL_VERIFY` | `1` | Emsal TLS doğrulaması (sertifika sorununda `0`) |
+| `ICTIHAT_RATE_WAIT_MAX_S` | `20` | 429/bucket durumunda yeniden deneme bekleme üst sınırı |
+| `ICTIHAT_SEARCH_CACHE_TTL_S` | `300` | Arama yanıtı bellek cache süresi (0=kapalı) |
+
+Hız sınırı notları: Bedesten/Emsal varsayılanı burst 3 + ortalama 1 istek/3,5 sn
+(ölçülen IP sınırı ~10 istek/30 sn), AYM burst 5 + 1/sn. Bucket durumu cache
+dizini altında `ratelimit/<kaynak>.json` dosyasında paylaşılır — aynı makinedeki
+birden çok süreç aynı limiti görür. 429'da bir kez (sınırlı beklemeyle) yeniden
+denenir; ikinci 429 yapılandırılmış `rate_limited` hatası olarak döner.
 
 ## Mimari notlar
 

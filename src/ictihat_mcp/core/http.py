@@ -7,7 +7,11 @@ geri çekilmeli yeniden deneme yapılır.
 """
 
 import asyncio
+import copy
+import hashlib
+import json as json_lib
 import logging
+import time
 from typing import Any
 
 import httpx
@@ -40,14 +44,18 @@ class BaseSourceClient:
     def __init__(self, settings: Settings):
         self.settings = settings
         rate: SourceRate = settings.rate_for(self.name)
+        # Paylaşılan durum dosyası: aynı makinedeki tüm süreçler aynı bucket'ı görür.
+        state_path = settings.cache_dir.parent / "ratelimit" / f"{self.name}.json"
         self.bucket = TokenBucket(
             self.name,
             capacity=rate.capacity,
             refill_per_s=rate.refill_per_s,
             max_wait_s=rate.max_wait_s,
+            state_path=state_path,
         )
         self._http: httpx.AsyncClient | None = None
         self._http_lock = asyncio.Lock()
+        self._search_cache: dict[str, tuple[float, Any]] = {}
 
     async def _client(self) -> httpx.AsyncClient:
         if self._http is None:
@@ -72,7 +80,11 @@ class BaseSourceClient:
             try:
                 await self.bucket.acquire()
                 response = await client.request(method, url, **kwargs)
-            except RateLimited:
+            except RateLimited as exc:
+                # Yerel bucket dolu: sınırlı süre bekleyip yeniden dene (hata yerine kuyruk).
+                if attempt < self.max_retries and exc.retry_after_s:
+                    await asyncio.sleep(min(exc.retry_after_s, self.settings.rate_retry_max_s))
+                    continue
                 raise
             except httpx.HTTPError as exc:
                 last_exc = exc
@@ -83,6 +95,9 @@ class BaseSourceClient:
 
             if response.status_code == 429:
                 wait = self.bucket.penalize_from_response(response.headers.get("Retry-After"))
+                if attempt < self.max_retries:
+                    await asyncio.sleep(min(wait, self.settings.rate_retry_max_s))
+                    continue
                 raise RateLimited(
                     f"{self.name}: kaynak 429 döndü, ~{wait:.0f} sn sonra tekrar denenmeli",
                     retry_after_s=wait,
@@ -101,11 +116,24 @@ class BaseSourceClient:
         raise UpstreamError(f"{self.name}: istek başarısız: {last_exc}", source=self.name)
 
     async def post_json(self, url: str, payload: Any) -> Any:
+        # Arama yanıtları kısa süreli bellek cache'inde: aynı sorgunun tekrarı
+        # (ajan yeniden denemeleri dahil) kaynağa gitmez.
+        cache_key: str | None = None
+        ttl = self.settings.search_cache_ttl_s
+        if ttl > 0 and "search" in url.lower():
+            raw_key = url + "|" + json_lib.dumps(payload, sort_keys=True, ensure_ascii=False, default=str)
+            cache_key = hashlib.sha256(raw_key.encode("utf-8")).hexdigest()
+            hit = self._search_cache.get(cache_key)
+            if hit and hit[0] > time.monotonic():
+                return copy.deepcopy(hit[1])
         response = await self._request("POST", url, json=payload)
         try:
-            return response.json()
+            data = response.json()
         except ValueError as exc:
             raise UpstreamError(f"{self.name}: geçersiz JSON yanıtı", source=self.name) from exc
+        if cache_key is not None:
+            self._search_cache[cache_key] = (time.monotonic() + ttl, copy.deepcopy(data))
+        return data
 
     async def get_json(self, url: str) -> Any:
         response = await self._request("GET", url)

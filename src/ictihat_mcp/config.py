@@ -40,6 +40,16 @@ class SourceRate:
     max_wait_s: float = 8.0
 
 
+# Kaynak varsayılanları: burst kapasitesi + ortalama hız + bekleme toleransı.
+# Bedesten/Emsal'de ölçülen sınır IP başına ~10 istek/30 sn; burst 3, ortalama
+# 1/3,5 sn ile onu aşmadan paralel çağrıların kuyruğa girmesi sağlanır.
+_SOURCE_DEFAULTS: dict[str, tuple[float, float, float]] = {
+    "bedesten": (3.0, 3.5, 20.0),
+    "emsal": (3.0, 3.5, 20.0),
+    "aym": (5.0, 1.0, 10.0),
+}
+
+
 @dataclass(frozen=True)
 class Settings:
     sources: tuple[str, ...] = ("bedesten", "aym", "emsal")
@@ -51,15 +61,18 @@ class Settings:
     )
     rates: dict[str, SourceRate] = field(default_factory=dict)
     source_options: dict[str, dict] = field(default_factory=dict)
+    rate_retry_max_s: float = 20.0
+    search_cache_ttl_s: float = 300.0
 
     def rate_for(self, source: str) -> SourceRate:
         if source in self.rates:
             return self.rates[source]
         prefix = source.upper()
+        d_capacity, d_refill_s, d_max_wait = _SOURCE_DEFAULTS.get(source, (2.0, 2.0, 15.0))
         return SourceRate(
-            capacity=_env_float(f"{prefix}_RATE_CAPACITY", 1.0),
-            refill_per_s=1.0 / _env_float(f"{prefix}_RATE_REFILL_S", 3.5),
-            max_wait_s=_env_float(f"{prefix}_RATE_MAX_WAIT_S", 8.0),
+            capacity=_env_float(f"{prefix}_RATE_CAPACITY", d_capacity),
+            refill_per_s=1.0 / _env_float(f"{prefix}_RATE_REFILL_S", d_refill_s),
+            max_wait_s=_env_float(f"{prefix}_RATE_MAX_WAIT_S", d_max_wait),
         )
 
 
@@ -73,6 +86,8 @@ def load_settings() -> Settings:
         request_timeout_s=_env_float("ICTIHAT_TIMEOUT_S", 60.0),
         chunk_size=_env_int("ICTIHAT_CHUNK_SIZE", 5000),
         cache_enabled=_env_bool("ICTIHAT_CACHE", True),
+        rate_retry_max_s=_env_float("ICTIHAT_RATE_WAIT_MAX_S", 20.0),
+        search_cache_ttl_s=_env_float("ICTIHAT_SEARCH_CACHE_TTL_S", 300.0),
         source_options={
             "emsal": {"verify": _env_bool("EMSAL_VERIFY", True)},
         },
