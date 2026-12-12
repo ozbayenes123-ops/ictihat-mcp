@@ -7,7 +7,7 @@ from fastmcp import FastMCP
 from ..core.errors import IctihatError
 from ..core.models import DocumentPage, SearchResult
 from ..sources.bedesten import COURT_TYPES, BedestenSource
-from .common import document_page, tool_error_message
+from .common import document_page, rerank_results, tool_error_message
 
 
 def register(app: FastMCP, source: BedestenSource, chunk_size: int) -> None:
@@ -20,6 +20,8 @@ def register(app: FastMCP, source: BedestenSource, chunk_size: int) -> None:
         page_size: int = 10,
         date_start: Optional[str] = None,
         date_end: Optional[str] = None,
+        exact_phrase: bool = False,
+        rerank_limit: int = 0,
     ) -> SearchResult:
         """Bedesten'de karar ara (Yargıtay, Danıştay, yerel hukuk, istinaf, KYB).
 
@@ -28,10 +30,15 @@ def register(app: FastMCP, source: BedestenSource, chunk_size: int) -> None:
         chamber: Daire kodu (ALL, H1-H23, C1-C23, D1-D17, HGK, CGK, DBGK...).
             Kod listesi için: bkz. sources/bedesten.py CHAMBERS.
         date_start/date_end: ISO 8601 tarih aralığı (örn. 2024-01-01).
+        exact_phrase: Sorguyu tek tam-ifade olarak ara (sonuç kümesini dramatik daraltır).
+        rerank_limit: İlk N kaydı belge metnine göre puanlayıp yeniden sırala (0=kapalı, en çok 20).
         """
+        effective = query
+        if exact_phrase and not (query.strip().startswith('"') and query.strip().endswith('"')):
+            effective = f'"{query.strip()}"'
         try:
-            return await source.search(
-                query,
+            result = await source.search(
+                effective,
                 court_types=court_types,
                 chamber=chamber,
                 page=page,
@@ -39,6 +46,11 @@ def register(app: FastMCP, source: BedestenSource, chunk_size: int) -> None:
                 date_start=date_start,
                 date_end=date_end,
             )
+            if rerank_limit > 0:
+                result = await rerank_results(
+                    source, result, effective, limit=min(rerank_limit, 20)
+                )
+            return result
         except IctihatError as exc:
             raise RuntimeError(tool_error_message(exc)) from exc
 

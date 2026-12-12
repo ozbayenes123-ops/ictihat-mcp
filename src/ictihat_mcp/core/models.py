@@ -21,6 +21,7 @@ class SearchHit(BaseModel):
     date: Optional[str] = Field(default=None, description="Karar tarihi (kaynağın verdiği biçimde)")
     subject: Optional[str] = Field(default=None, description="Konu/aranan kelime bağlamı")
     url: Optional[str] = Field(default=None, description="Kaynakta karar sayfası adresi")
+    score: Optional[float] = Field(default=None, description="Rerank puanı (yalnızca rerank_limit > 0 ise dolu)")
 
 
 class SearchResult(BaseModel):

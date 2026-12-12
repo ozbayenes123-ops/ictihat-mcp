@@ -14,6 +14,7 @@ from ..core.errors import NotFound, UpstreamError
 from ..core.http import BaseSourceClient
 from ..core.markdown import bytes_to_markdown
 from ..core.models import DecisionDocument, SearchHit, SearchResult
+from ..core.query import build_bedesten_phrase, parse_query
 
 COURT_TYPES = ("YARGITAYKARARI", "DANISTAYKARAR", "YERELHUKUK", "ISTINAFHUKUK", "KYB")
 
@@ -135,8 +136,10 @@ class BedestenSource(BaseSourceClient):
         date_start: Optional[str] = None,
         date_end: Optional[str] = None,
     ) -> SearchResult:
+        # Sorgu zekâsı: tırnak/+/- söz dizimi doğru kurulup Bedesten'e öyle gider.
+        phrase = build_bedesten_phrase(parse_query(query))
         payload = self._build_payload(
-            query,
+            phrase,
             court_types=court_types or ["YARGITAYKARARI"],
             chamber=chamber,
             page=page,

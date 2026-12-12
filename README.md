@@ -35,6 +35,17 @@ Belge araçları tam metni **sayfalı** döndürür (varsayılan 5000 karakter;
 `ICTIHAT_CHUNK_SIZE`). Karar metinleri disk cache'inde tutulur
 (`~/.cache/ictihat-mcp/documents`), ikinci çağrıda kaynağa gidilmez.
 
+## Sorgu zekâsı ve rerank
+
+- Sorgu söz dizimi: `"tam ifade"`, `+zorunlu`, `-hariç` (Bedesten). Bedesten
+  aracında `exact_phrase: true` tüm sorguyu tam-ifade yapar — gevşek kelime
+  aramasının yüz binlerce sonucunu iki rakama indirebilir.
+- `rerank_limit` (0-20, varsayılan 0): ilk N kaydı belge metnine göre puanlar
+  (tam-ifade yoğunluğu + hüküm bölümü ağırlığı + terim kapsama) ve yeniden
+  sıralar; her kayda `score` alanı eklenir. Türkçe karakter duyarsızdır
+  (İ/i, ş/s farkı puanlamayı etkilemez).
+- Arka plan: bkz. `src/ictihat_mcp/core/query.py`.
+
 ## Kurulum / çalıştırma
 
 ```bash

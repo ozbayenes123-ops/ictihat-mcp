@@ -14,6 +14,7 @@ from ..core.errors import NotFound
 from ..core.http import BaseSourceClient
 from ..core.markdown import html_to_markdown, strip_html
 from ..core.models import DecisionDocument, SearchHit, SearchResult
+from ..core.query import parse_query
 
 KARAR_TIPI_NORM = "NormDenetimi"
 KARAR_TIPI_BIREYSEL = "BireyselBasvuru"
@@ -98,7 +99,10 @@ class AymSource(BaseSourceClient):
             raise ValueError(f"karar_tipi {KARAR_TIPLERI} içinde olmalı: {karar_tipi!r}")
         body: dict[str, Any] = {"kararTipi": karar_tipi, "page": max(1, page), "size": max(1, min(page_size, 50))}
         if query:
-            body["query"] = query
+            # Tek tırnaklı ifade tüm sorguysa KBB'de alt dizgi araması olarak gönder.
+            spec = parse_query(query)
+            effective = spec.phrases[0] if len(spec.phrases) == 1 and not spec.all_positive_terms else query
+            body["query"] = effective
         raw = await self.post_json(self._url(karar_tipi), body)
         return self._parse_search(raw, karar_tipi, page=page, page_size=page_size)
 

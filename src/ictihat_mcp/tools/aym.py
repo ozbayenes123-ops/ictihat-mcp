@@ -5,7 +5,7 @@ from fastmcp import FastMCP
 from ..core.errors import IctihatError
 from ..core.models import DocumentPage, SearchResult
 from ..sources.aym import KARAR_TIPI_NORM, AymSource
-from .common import document_page, tool_error_message
+from .common import document_page, rerank_results, tool_error_message
 
 
 def register(app: FastMCP, source: AymSource, chunk_size: int) -> None:
@@ -15,14 +15,22 @@ def register(app: FastMCP, source: AymSource, chunk_size: int) -> None:
         karar_tipi: str = KARAR_TIPI_NORM,
         page: int = 1,
         page_size: int = 10,
+        rerank_limit: int = 0,
     ) -> SearchResult:
         """Anayasa Mahkemesi kararlarında ara.
 
         karar_tipi: "NormDenetimi" (varsayılan) veya "BireyselBasvuru".
         query boş bırakılırsa ilk sayfa listelenir.
+        rerank_limit: İlk N kaydı belge metnine göre puanlayıp yeniden sırala (0=kapalı, en çok 20).
         """
         try:
-            return await source.search(query, karar_tipi=karar_tipi, page=page, page_size=page_size)
+            result = await source.search(query, karar_tipi=karar_tipi, page=page, page_size=page_size)
+            if rerank_limit > 0:
+                result = await rerank_results(
+                    source, result, query, limit=min(rerank_limit, 20),
+                    doc_kwargs={"karar_tipi": karar_tipi},
+                )
+            return result
         except (IctihatError, ValueError) as exc:
             raise RuntimeError(tool_error_message(exc)) from exc
 
