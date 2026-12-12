@@ -11,7 +11,8 @@ deneyiminin üzerine, daha iyi mimariyle sıfırdan yazıldı: ortak çekirdek
 |---|---|
 | `bedesten` | Bedesten API: Yargıtay, Danıştay, yerel hukuk, istinaf, KYB kararları |
 | `aym` | Anayasa Mahkemesi Kararlar Bilgi Bankası: NormDenetimi + BireyselBaşvuru |
-| `emsal` | UYAP Emsal kararları (adaptör hazır; canlı endpoint durumu aşağıda) |
+| `emsal` | UYAP Emsal kararları (yeni emsal-karar servisi, Bedesten hostunda) |
+| `kik` | Kamu İhale Kurulu kararları (EKAP v2: uyuşmazlık/düzenleyici/mahkeme; imzalı istekler) |
 
 Yeni kaynak eklemek: `sources/` altına adaptör + `tools/` altına kayıt +
 `FACTORIES`/`_REGISTRARS` sözlüklerine birer satır.

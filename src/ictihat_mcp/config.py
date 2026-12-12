@@ -47,12 +47,13 @@ _SOURCE_DEFAULTS: dict[str, tuple[float, float, float]] = {
     "bedesten": (3.0, 3.5, 20.0),
     "emsal": (3.0, 3.5, 20.0),
     "aym": (5.0, 1.0, 10.0),
+    "kik": (2.0, 2.0, 15.0),
 }
 
 
 @dataclass(frozen=True)
 class Settings:
-    sources: tuple[str, ...] = ("bedesten", "aym", "emsal")
+    sources: tuple[str, ...] = ("bedesten", "aym", "emsal", "kik")
     request_timeout_s: float = 60.0
     chunk_size: int = 5000
     cache_enabled: bool = True
@@ -77,10 +78,10 @@ class Settings:
 
 
 def load_settings() -> Settings:
-    raw_sources = os.getenv("ICTIHAT_SOURCES", "bedesten,aym,emsal")
+    raw_sources = os.getenv("ICTIHAT_SOURCES", "bedesten,aym,emsal,kik")
     sources = tuple(s.strip().lower() for s in raw_sources.split(",") if s.strip())
     if not sources:
-        sources = ("bedesten", "aym", "emsal")
+        sources = ("bedesten", "aym", "emsal", "kik")
     return Settings(
         sources=sources,
         request_timeout_s=_env_float("ICTIHAT_TIMEOUT_S", 60.0),

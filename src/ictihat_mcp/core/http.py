@@ -57,15 +57,23 @@ class BaseSourceClient:
         self._http_lock = asyncio.Lock()
         self._search_cache: dict[str, tuple[float, Any]] = {}
 
+    def _ssl_context(self):  # noqa: ANN202 - kaynaklar gerekirse SSL bağlamı sağlar (örn. legacy TLS)
+        return None
+
+    def _extra_headers(self) -> dict[str, str]:
+        """Her istekte üretilen ek başlıklar (örn. KİK imzalı başlıkları)."""
+        return {}
+
     async def _client(self) -> httpx.AsyncClient:
         if self._http is None:
             async with self._http_lock:
                 if self._http is None:
                     merged = {**DEFAULT_HEADERS, **self.headers}
+                    ctx = self._ssl_context()
                     kwargs: dict[str, Any] = {
                         "headers": merged,
                         "timeout": self.settings.request_timeout_s,
-                        "verify": self.verify,
+                        "verify": ctx if ctx is not None else self.verify,
                         "follow_redirects": True,
                     }
                     if self.base_url:
@@ -79,7 +87,11 @@ class BaseSourceClient:
         for attempt in range(self.max_retries + 1):
             try:
                 await self.bucket.acquire()
-                response = await client.request(method, url, **kwargs)
+                req_kwargs = dict(kwargs)
+                extra = self._extra_headers()
+                if extra:
+                    req_kwargs["headers"] = {**client.headers, **extra}
+                response = await client.request(method, url, **req_kwargs)
             except RateLimited as exc:
                 # Yerel bucket dolu: sınırlı süre bekleyip yeniden dene (hata yerine kuyruk).
                 if attempt < self.max_retries and exc.retry_after_s:

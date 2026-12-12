@@ -7,11 +7,13 @@ from ..core.cache import DocumentCache
 from .aym import AymSource
 from .bedesten import BedestenSource
 from .emsal import EmsalSource
+from .kik import KikSource
 
 FACTORIES = {
     "bedesten": BedestenSource,
     "aym": AymSource,
     "emsal": EmsalSource,
+    "kik": KikSource,
 }
 
 
