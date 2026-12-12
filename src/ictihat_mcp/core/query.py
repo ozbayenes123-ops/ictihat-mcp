@@ -106,45 +106,85 @@ def _count(haystack: str, needle: str) -> int:
     return haystack.count(needle)
 
 
-def score_text(text: str, spec: QuerySpec) -> float:
-    """Belge metnini sorguya göre puanlar. Yüksek = daha ilgili.
+# Eş anlamlı hukuki terimler puanlamada aynı kavram sayılır (kızlık=bekârlık).
+_SYNONYMS = {
+    "kizlik": "bekarlik",
+    "evlilikoncesi": "bekarlik",
+    "evlenmedenonceki": "bekarlik",
+}
 
-    Puan bileşenleri: tam-ifade geçiş sayısı (ağırlıklı), terim kapsama oranı,
-    hüküm bölümündeki geçişlerin iki katı sayılması, hariç terim cezası.
+
+def canonicalize(folded: str) -> str:
+    """Katlanmış metinde eş anlamlıları kanonik biçime çevirir."""
+    for source, target in _SYNONYMS.items():
+        folded = folded.replace(source, target)
+    return folded
+
+
+def clean_date_str(value: str | None) -> str | None:
+    """Kaynak tarihi alanlarını temizler: yıl 1900-2100 dışındaysa None.
+
+    Eski kayıtlarda `21.09.6006` gibi bozuk yıllar görüldü (canlı ölçüm);
+    bozuk tarih sıralamayı zehirlemesin diye elenir.
+    """
+    if not value:
+        return None
+    text = str(value).strip()
+    match = re.search(r"(19|20)\d\d", text)
+    if not match:
+        return None
+    year = int(text[match.start() : match.start() + 4])
+    if year < 1900 or year > 2100:
+        return None
+    return text[:10] if len(text) > 10 and text[4] == "-" else text
+
+
+def score_text(text: str, spec: QuerySpec) -> float:
+    """Belge metnini 0-100 aralığında puanlar. Yüksek = daha ilgili.
+
+    Bileşenler (sınırlı, belgeli):
+    - tam-ifade varlığı: en çok 3 geçişe kadar 30 puan
+    - hüküm/SONUÇ bölümünde ifade veya terim: 20 puan
+    - başlık (ilk 600 krk) geçişi: 10 puan
+    - terim kapsama oranı: 20 puan; ifade kurucu kelime yoğunluğu: en çok 15 puan
+    - hariç terim geçişi: terim başına -10 (en çok -30)
+    Eş anlamlılar (kızlık/bekârlık/evlilik öncesi) kanonikleştirilir.
     """
     if not text:
         return 0.0
-    folded = ascii_fold(text)
-    score = 0.0
+    folded = canonicalize(ascii_fold(text))
 
-    # SONUÇ bölümü de hüküm sayılır (Yargıtay kararları "SONUÇ:" kullanır).
     hukum_idx = max(folded.rfind("hukum"), folded.rfind("sonuc"))
-    head = folded[:600]  # künye/başlık bölgesi: konu orada geçiyorsa ayrıca değerli
+    segment = folded[hukum_idx:] if hukum_idx >= 0 else ""
+    head = folded[:600]
 
+    score = 0.0
     phrase_word_counts: dict[str, int] = {}
     for phrase in spec.phrases:
-        needle = ascii_fold(phrase)
+        needle = canonicalize(ascii_fold(phrase))
         hits = _count(folded, needle)
-        score += hits * 10.0
-        score += _count(head, needle) * 5.0  # başlıkta geçiş bonusu
-        if hukum_idx >= 0:
-            score += _count(folded[hukum_idx:], needle) * 10.0  # hüküm/sonuçta geçiş iki kat
-        # İfadenin kurucu kelimelerinin yoğunluğu: konuyu gerçekten tartışan
-        # belge ile adı bir kez geçen belgeyi ayırır (asal skorları eşitlemeyi önler).
+        score += min(hits, 3) * 10.0
+        if _count(head, needle):
+            score += 10.0
+        if _count(segment, needle):
+            score += 20.0
         for word in re.findall(r"[a-z0-9]{3,}", needle):
             phrase_word_counts[word] = phrase_word_counts.get(word, 0) + _count(folded, word)
     score += sum(min(count, 20) * 0.25 for count in phrase_word_counts.values())
 
-    terms = [ascii_fold(t) for t in spec.all_positive_terms if t.upper() not in _OPERATORS]
+    terms = [
+        canonicalize(ascii_fold(t))
+        for t in spec.all_positive_terms
+        if t.upper() not in _OPERATORS
+    ]
     if terms:
         present = sum(1 for t in terms if t in folded)
         score += (present / len(terms)) * 20.0
-        score += sum(min(_count(folded, t), 20) for t in terms) * 0.5
+        if segment and any(t in segment for t in terms):
+            score += 10.0
+        score += sum(min(_count(folded, t), 20) for t in terms) * 0.25
 
-    for term in spec.excluded:
-        if ascii_fold(term) in folded:
-            score -= 8.0
+    excluded_hits = sum(1 for term in spec.excluded if canonicalize(ascii_fold(term)) in folded)
+    score -= min(excluded_hits * 10.0, 30.0)
 
-    # Uzun belgelerin ham geçiş sayısıyla şişmesini engelle: yoğunluk bonusu sınırlı.
-    density = score / max(1.0, len(folded) / 5000.0)
-    return round(min(score, score * 0.5 + density * 2.0 + 20.0), 3)
+    return round(max(0.0, min(100.0, score)), 3)

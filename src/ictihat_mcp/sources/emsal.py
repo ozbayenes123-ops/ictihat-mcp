@@ -20,6 +20,7 @@ from ..core.errors import NotFound, UpstreamError
 from ..core.http import BaseSourceClient
 from ..core.markdown import bytes_to_markdown
 from ..core.models import DecisionDocument, SearchHit, SearchResult
+from ..core.query import clean_date_str
 from ..core.ratelimit import TokenBucket
 from .bedesten import _iso_range
 
@@ -119,7 +120,7 @@ class EmsalSource(BaseSourceClient):
                     chamber=item.get("birimAdi"),
                     case_no=str(case_no) if case_no else None,
                     decision_no=str(decision_no) if decision_no else None,
-                    date=item.get("kararTarihiStr") or item.get("kararTarihi"),
+                    date=clean_date_str(item.get("kararTarihiStr") or item.get("kararTarihi")),
                     url=f"https://emsal.uyap.gov.tr/karar/{doc_id}",
                 )
             )

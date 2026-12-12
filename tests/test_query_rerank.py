@@ -64,6 +64,28 @@ def test_score_sonuc_section_and_density_differentiate():
     assert score_text(discursive, spec) > score_text(templated, spec)
 
 
+def test_clean_date_str_rejects_garbage_years():
+    from ictihat_mcp.core.query import clean_date_str
+
+    assert clean_date_str("21.09.6006") is None
+    assert clean_date_str("2026-03-04T00:00:00") == "2026-03-04"
+    assert clean_date_str("04.11.2026") == "04.11.2026"
+    assert clean_date_str(None) is None
+    assert clean_date_str("bilinmiyor") is None
+
+
+def test_score_synonym_canonicalization():
+    spec = parse_query('"bekarlik soyadini"')
+    doc = "kızlık soyadını kullanma hakkı evlilik öncesi soyadı"
+    assert score_text(doc, spec) > 0
+
+
+def test_score_bounded_100():
+    spec = parse_query('"kira"')
+    doc = ("kira " * 500) + "HÜKÜM kira kira kira"
+    assert score_text(doc, spec) <= 100.0
+
+
 def test_score_turkish_insensitive():
     spec = parse_query('"İSTANBUL"')
     assert score_text("istanbul sözleşmesi", spec) > 0

@@ -15,7 +15,7 @@ from ..core.errors import NotFound, UpstreamError
 from ..core.http import BaseSourceClient
 from ..core.markdown import bytes_to_markdown
 from ..core.models import DecisionDocument, SearchHit, SearchResult
-from ..core.query import build_bedesten_phrase, parse_query
+from ..core.query import build_bedesten_phrase, clean_date_str, parse_query
 
 COURT_TYPES = ("YARGITAYKARARI", "DANISTAYKARAR", "YERELHUKUK", "ISTINAFHUKUK", "KYB")
 
@@ -139,7 +139,7 @@ class BedestenSource(BaseSourceClient):
                     chamber=item.get("birimAdi"),
                     case_no=case_no or item.get("esasNo"),
                     decision_no=str(decision_no) if decision_no else None,
-                    date=item.get("kararTarihiStr") or item.get("kararTarihi"),
+                    date=clean_date_str(item.get("kararTarihiStr") or item.get("kararTarihi")),
                     url=f"https://mevzuat.adalet.gov.tr/ictihat/{doc_id}",
                 )
             )
