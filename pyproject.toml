@@ -16,6 +16,7 @@ dependencies = [
     "markdownify>=0.14",
     "pypdf>=5.5",
     "cryptography>=44",
+    "fastembed>=0.9.1",
 ]
 
 [dependency-groups]

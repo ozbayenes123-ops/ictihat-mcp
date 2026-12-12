@@ -65,6 +65,8 @@ class Settings:
     source_options: dict[str, dict] = field(default_factory=dict)
     rate_retry_max_s: float = 20.0
     search_cache_ttl_s: float = 300.0
+    embedding_backend: str = "lexical"
+    embedding_model: str = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
 
     def rate_for(self, source: str) -> SourceRate:
         if source in self.rates:
@@ -91,6 +93,11 @@ def load_settings() -> Settings:
         cache_enabled=_env_bool("ICTIHAT_CACHE", True),
         rate_retry_max_s=_env_float("ICTIHAT_RATE_WAIT_MAX_S", 20.0),
         search_cache_ttl_s=_env_float("ICTIHAT_SEARCH_CACHE_TTL_S", 300.0),
+        embedding_backend=os.getenv("ICTIHAT_EMBEDDING", "lexical").strip().lower() or "lexical",
+        embedding_model=os.getenv(
+            "ICTIHAT_EMBED_MODEL",
+            "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2",
+        ),
         source_options={
             "emsal": {"verify": _env_bool("EMSAL_VERIFY", True)},
         },

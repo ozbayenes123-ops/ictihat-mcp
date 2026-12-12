@@ -6,8 +6,12 @@ kapsamını genişletmek için önce ilgili belgeleri çekmek gerekir.
 
 from fastmcp import FastMCP
 
+import logging
+
 from ..config import Settings
-from ..core.semantic import SemanticHit, build_index, search_index
+from ..core.semantic import SemanticHit, build_index, search_index, search_index_embedded
+
+logger = logging.getLogger(__name__)
 
 
 def register(app: FastMCP, settings: Settings) -> None:
@@ -30,4 +34,21 @@ def register(app: FastMCP, settings: Settings) -> None:
                 "[empty_corpus] Yerel indeks boş: önce search_* + get_*_document ile "
                 "belgeler çekilmeli, indeks cache'ten kurulur."
             )
-        return search_index(chunks, query, top_k=min(max(top_k, 1), 50), source=source)
+        capped = min(max(top_k, 1), 50)
+        if settings.embedding_backend == "fastembed":
+            try:
+                from ..core.embedding import FastEmbedder, VectorStore
+
+                embedder = FastEmbedder(settings.embedding_model)
+                store = VectorStore(
+                    settings.cache_dir.parent / "semantic", settings.embedding_model
+                )
+                import asyncio
+
+                return await asyncio.to_thread(
+                    search_index_embedded, chunks, query, embedder, store,
+                    top_k=capped, source=source,
+                )
+            except Exception as exc:  # noqa: BLE001 - embedding yoksa lexical yedek
+                logger.warning("embedding kullanılamadı, lexical yedeğe düşülüyor: %s", exc)
+        return search_index(chunks, query, top_k=capped, source=source)

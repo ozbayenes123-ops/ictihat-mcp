@@ -194,3 +194,63 @@ def search_index(
 def tr_query_terms(query: str) -> list[str]:
     """Sorgu terimlerini bilgi amaçlı (test/dump) döndürür."""
     return tokenize(tr_lower(query))
+
+
+def search_index_embedded(
+    chunks: list[Chunk],
+    query: str,
+    embedder,
+    store,
+    *,
+    top_k: int = 10,
+    source: str | None = None,
+) -> list[SemanticHit]:
+    """Embedding ile arama: eksik parçalar gömülüp store'a yazılır, kosinüs sıralanır."""
+    import numpy as np
+
+    from .embedding import chunk_key, cosine_topk
+
+    candidates = [c for c in chunks if not source or c.source == source]
+    if not candidates:
+        return []
+    keys = [chunk_key(c.source, c.doc_id, c.chunk_idx, c.text) for c in candidates]
+    stored_keys, stored_vectors = store.load()
+    position = {k: i for i, k in enumerate(stored_keys)}
+    missing = [i for i, k in enumerate(keys) if k not in position]
+    if missing:
+        vectors = embedder.embed([candidates[i].text for i in missing])
+        for row, i in enumerate(missing):
+            position[keys[i]] = len(stored_keys)
+            stored_keys.append(keys[i])
+            stored_vectors = (
+                np.vstack([stored_vectors, vectors[row : row + 1]])
+                if stored_vectors.size
+                else vectors[row : row + 1]
+            )
+        store.save(stored_keys, stored_vectors)
+    matrix = stored_vectors[[position[k] for k in keys]]
+    query_vec = embedder.embed([query])[0]
+    hits: list[SemanticHit] = []
+    folded_query_terms = tokenize(query)
+    for row, score in cosine_topk(query_vec, matrix, top_k=max(top_k * 3, top_k)):
+        chunk = candidates[row]
+        folded_text = ascii_fold(chunk.text)
+        snippet_at = next((folded_text.find(t) for t in folded_query_terms if folded_text.find(t) >= 0), -1)
+        snippet = (
+            chunk.text[:340]
+            if snippet_at < 0
+            else chunk.text[max(0, snippet_at - 100) : snippet_at + 240]
+        )
+        hits.append(
+            SemanticHit(
+                source=chunk.source,
+                doc_id=chunk.doc_id,
+                url=chunk.url,
+                chunk_idx=chunk.chunk_idx,
+                score=round(float(score), 4),
+                snippet=" ".join(snippet.split()),
+            )
+        )
+        if len(hits) >= top_k:
+            break
+    return hits

@@ -31,7 +31,7 @@ Her kaynak için bir arama ve bir belge aracı:
 - `search_bedesten` / `get_bedesten_document`
 - `search_aym` / `get_aym_document`
 - `search_emsal` / `get_emsal_document` (yeni emsal-karar servisi; `item_types` filtresi destekler)
-- `search_semantic` — önceden çekilmiş belgeler üstünde yerel hibrit (TF-IDF) arama; korpus cache'ten kurulur, embedding modeli gerekmez
+- `search_semantic` — önceden çekilmiş belgeler üstünde yerel arama; `ICTIHAT_EMBEDDING=fastembed` ise ONNX embedding (paraphrase-multilingual-MiniLM-L12-v2, ilk kullanımda iner ~470 MB), değilse TF-IDF lexical yedek. Vektörler `semantic/` cache'inde saklanır
 
 Belge araçları tam metni **sayfalı** döndürür (varsayılan 5000 karakter;
 `ICTIHAT_CHUNK_SIZE`). Karar metinleri disk cache'inde tutulur
