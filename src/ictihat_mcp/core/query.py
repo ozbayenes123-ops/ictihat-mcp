@@ -117,20 +117,29 @@ def score_text(text: str, spec: QuerySpec) -> float:
     folded = ascii_fold(text)
     score = 0.0
 
-    hukum_idx = folded.rfind("hukum")
+    # SONUÇ bölümü de hüküm sayılır (Yargıtay kararları "SONUÇ:" kullanır).
+    hukum_idx = max(folded.rfind("hukum"), folded.rfind("sonuc"))
+    head = folded[:600]  # künye/başlık bölgesi: konu orada geçiyorsa ayrıca değerli
 
+    phrase_word_counts: dict[str, int] = {}
     for phrase in spec.phrases:
         needle = ascii_fold(phrase)
         hits = _count(folded, needle)
         score += hits * 10.0
+        score += _count(head, needle) * 5.0  # başlıkta geçiş bonusu
         if hukum_idx >= 0:
-            score += _count(folded[hukum_idx:], needle) * 10.0  # hükümde geçiş iki kat
+            score += _count(folded[hukum_idx:], needle) * 10.0  # hüküm/sonuçta geçiş iki kat
+        # İfadenin kurucu kelimelerinin yoğunluğu: konuyu gerçekten tartışan
+        # belge ile adı bir kez geçen belgeyi ayırır (asal skorları eşitlemeyi önler).
+        for word in re.findall(r"[a-z0-9]{3,}", needle):
+            phrase_word_counts[word] = phrase_word_counts.get(word, 0) + _count(folded, word)
+    score += sum(min(count, 20) * 0.25 for count in phrase_word_counts.values())
 
     terms = [ascii_fold(t) for t in spec.all_positive_terms if t.upper() not in _OPERATORS]
     if terms:
         present = sum(1 for t in terms if t in folded)
         score += (present / len(terms)) * 20.0
-        score += sum(_count(folded, t) for t in terms) * 0.5
+        score += sum(min(_count(folded, t), 20) for t in terms) * 0.5
 
     for term in spec.excluded:
         if ascii_fold(term) in folded:

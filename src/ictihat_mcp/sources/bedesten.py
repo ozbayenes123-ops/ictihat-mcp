@@ -6,6 +6,7 @@ biçimiyle alındı; HTTP/rate-limit/cache davranışı çekirdekten gelir.
 """
 
 import base64
+from datetime import date, datetime
 from typing import Any, Optional
 
 from ..config import Settings
@@ -46,6 +47,31 @@ CHAMBERS: dict[str, str] = {
 }
 
 
+def _parse_date(value: str) -> date:
+    """2025-01-01 / 01.01.2025 / ISO datetime biçimlerinin hepsini kabul eder."""
+    text = value.strip()
+    for fmt in ("%Y-%m-%dT%H:%M:%S", "%Y-%m-%d %H:%M:%S", "%Y-%m-%d", "%d.%m.%Y", "%d/%m/%Y"):
+        try:
+            return datetime.strptime(text, fmt).date()
+        except ValueError:
+            continue
+    raise ValueError(f"anlaşılamayan tarih biçimi: {value!r} (örn. 2025-01-01 veya 01.01.2025)")
+
+
+def _iso_range(start: Optional[str], end: Optional[str]) -> tuple[Optional[str], Optional[str]]:
+    """Bedesten tarih aralığını kurar.
+
+    Canlıda ölçüldü (2026-12-12): düz `YYYY-MM-DD` sonucu boşaltıyor; tek uç
+    (`kararTarihiStart` tek başına) API tarafından yok sayılıyor — aralık
+    ancak iki uç da varsa uygulanıyor. Bu yüzden eksik ucu otomatik doldururuz.
+    """
+    if not start and not end:
+        return None, None
+    s = _parse_date(start) if start else date(1900, 1, 1)
+    e = _parse_date(end) if end else date(2099, 12, 31)
+    return f"{s.isoformat()}T00:00:00", f"{e.isoformat()}T23:59:59"
+
+
 class BedestenSource(BaseSourceClient):
     name = "bedesten"
     base_url = "https://bedesten.adalet.gov.tr"
@@ -82,10 +108,10 @@ class BedestenSource(BaseSourceClient):
         full_chamber = CHAMBERS.get((chamber or "ALL").upper())
         if full_chamber:
             data["birimAdi"] = full_chamber
-        if date_start:
-            data["kararTarihiStart"] = date_start
-        if date_end:
-            data["kararTarihiEnd"] = date_end
+        iso_start, iso_end = _iso_range(date_start, date_end)
+        if iso_start and iso_end:
+            data["kararTarihiStart"] = iso_start
+            data["kararTarihiEnd"] = iso_end
         return {"data": data, "applicationName": "UyapMevzuat", "paging": True}
 
     @staticmethod

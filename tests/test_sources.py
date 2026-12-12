@@ -20,7 +20,23 @@ def test_bedesten_payload_all_chamber_omitted():
         date_start="2024-01-01", date_end=None,
     )
     assert "birimAdi" not in payload["data"]
-    assert payload["data"]["kararTarihiStart"] == "2024-01-01"
+    # Tek uç bile iki uçlu aralığa tamamlanır (API tek ucu yok sayıyor - canlıda ölçüldü).
+    assert payload["data"]["kararTarihiStart"] == "2024-01-01T00:00:00"
+    assert payload["data"]["kararTarihiEnd"] == "2099-12-31T23:59:59"
+
+
+def test_bedesten_payload_date_formats():
+    payload = BedestenSource._build_payload(
+        "kira", court_types=["YARGITAYKARARI"], chamber="ALL", page=1, page_size=5,
+        date_start="01.01.2025", date_end="31.12.2025",
+    )
+    assert payload["data"]["kararTarihiStart"] == "2025-01-01T00:00:00"
+    assert payload["data"]["kararTarihiEnd"] == "2025-12-31T23:59:59"
+    no_dates = BedestenSource._build_payload(
+        "kira", court_types=["YARGITAYKARARI"], chamber="ALL", page=1, page_size=5,
+        date_start=None, date_end=None,
+    )
+    assert "kararTarihiStart" not in no_dates["data"]
 
 
 def test_bedesten_parse_search():

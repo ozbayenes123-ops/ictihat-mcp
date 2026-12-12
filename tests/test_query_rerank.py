@@ -54,6 +54,16 @@ def test_score_excluded_penalty():
     assert without > with_excluded
 
 
+def test_score_sonuc_section_and_density_differentiate():
+    spec = parse_query('"koruma tedbirleri nedeniyle tazminat"')
+    templated = "DAVA : Koruma tedbirleri nedeniyle tazminat. Başka konular konuşuldu. SONUÇ: BOZULMASINA"
+    discursive = (
+        "Koruma tedbirleri nedeniyle tazminat davasında süre. Koruma tedbirleri nedeniyle "
+        "tazminat miktarı ölçüte göre. SONUÇ: koruma tedbirleri nedeniyle tazminat isteminin kabulüne"
+    )
+    assert score_text(discursive, spec) > score_text(templated, spec)
+
+
 def test_score_turkish_insensitive():
     spec = parse_query('"İSTANBUL"')
     assert score_text("istanbul sözleşmesi", spec) > 0
