@@ -16,12 +16,12 @@ deneyiminin üzerine, daha iyi mimariyle sıfırdan yazıldı: ortak çekirdek
 Yeni kaynak eklemek: `sources/` altına adaptör + `tools/` altına kayıt +
 `FACTORIES`/`_REGISTRARS` sözlüklerine birer satır.
 
-> **Durum notu (12 Ara 2026):** Bedesten ve AYM canlıda doğrulandı
-> (arama + belge getirme uçtan uca çalışıyor). Emsal'de upstream'in
-> kullandığı `/aramadetaylist` endpoint'i sitenin SPA geçişiyle 405
-> dönüyor; adaptör upstream sözleşmesine göre yazılıp fixture testleriyle
-> doğrulandı ama canlı keşif (yeni gateway yolu) henüz yapılmadı.
-> İstenirse `ICTIHAT_SOURCES=bedesten,aym` ile kapatılabilir.
+> **Durum notu (12 Ara 2026):** Üç kaynak da canlıda doğrulandı.
+> Emsal'in eski `/aramadetaylist` endpoint'i 405 dönüyordu; SPA bundle
+> analizinde yeni sözleşme bulundu: servis Bedesten hostunda
+> (`bedesten.adalet.gov.tr/emsal-karar/*`, `getEmsalKarar`/`getDocContent`),
+> `itemTypeList` filtresi UI şemasıyla (`sortFieldKod`, `sortDirection:"DESC"`)
+> çalışıyor. Uyuşmazlık/AYM/AİHM tipleri de bu servisten geliyor.
 
 ## Araçlar (tool'lar)
 

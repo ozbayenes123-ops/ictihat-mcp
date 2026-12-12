@@ -4,7 +4,7 @@ Kapalı kaynakların tool'u yüklenmez (bağlam şişmesi yok)."""
 from fastmcp import FastMCP
 
 from ..config import Settings
-from . import aym, bedesten, emsal
+from . import aym, bedesten, emsal, semantic
 
 _REGISTRARS = {
     "bedesten": bedesten.register,
@@ -21,4 +21,7 @@ def register_all(app: FastMCP, sources: dict, settings: Settings) -> list[str]:
             continue
         registrar(app, source, settings.chunk_size)
         registered.append(name)
+    if settings.cache_enabled:
+        semantic.register(app, settings)
+        registered.append("semantik(yerel)")
     return registered

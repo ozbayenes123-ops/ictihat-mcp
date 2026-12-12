@@ -78,21 +78,34 @@ def test_aym_parse_search_skips_without_id():
     assert [h.doc_id for h in result.hits] == ["u1"]
 
 
-def test_emsal_payload_cleans_empty():
+def test_emsal_payload_new_service_schema():
     payload = EmsalSource._build_payload("kira", page=1, page_size=10)
     data = payload["data"]
-    assert data["arananKelime"] == "kira"
-    assert "baslangicTarihi" not in data
-    assert "esasYil" not in data
+    assert data["andKelimeler"] == ["kira"]
+    assert data["pageSize"] == 10
+    assert "itemTypeList" not in data
+
+
+def test_emsal_payload_item_types_and_dates():
+    payload = EmsalSource._build_payload(
+        "kira", page=1, page_size=5, start_date="01.01.2025",
+        item_types=["UYUSMAZLIK", "BOGUS"],
+    )
+    data = payload["data"]
+    assert data["itemTypeList"] == ["UYUSMAZLIK"]
+    assert data["kararTarihiStart"] == "2025-01-01T00:00:00"
+    assert data["kararTarihiEnd"] == "2099-12-31T23:59:59"
 
 
 def test_emsal_parse_search():
-    raw = {"data": {"data": [{"id": "9", "daire": "3. Hukuk Dairesi", "esasNo": "2023/45",
-                               "kararNo": "2024/67", "kararTarihi": "12.03.2024"}],
-                     "recordsTotal": 42, "recordsFiltered": 42, "draw": 1}}
+    raw = {"data": {"emsalKararList": [{"documentId": "3014",
+                                        "itemType": {"name": "AIHM", "description": "Avrupa İnsan Hakları Mahkemesi Kararı"},
+                                        "kararTarihiStr": "02.02.2006"}],
+                     "total": 42, "start": 0}}
     result = EmsalSource._parse_search(raw, page=1, page_size=10)
     assert result.total == 42
-    assert result.hits[0].doc_id == "9"
+    assert result.hits[0].doc_id == "3014"
+    assert result.hits[0].court == "Avrupa İnsan Hakları Mahkemesi Kararı"
 
 
 def test_bedesten_chambers_generated():

@@ -54,6 +54,14 @@ class DocumentCache:
         md_path, meta_path = self._paths(doc.source, doc.doc_id)
         md_path.write_text(doc.markdown, encoding="utf-8")
         meta_path.write_text(
-            json.dumps({"url": doc.url, "mime_type": doc.mime_type}, ensure_ascii=False),
+            json.dumps(
+                {
+                    "url": doc.url,
+                    "mime_type": doc.mime_type,
+                    "source": doc.source,
+                    "doc_id": doc.doc_id,
+                },
+                ensure_ascii=False,
+            ),
             encoding="utf-8",
         )

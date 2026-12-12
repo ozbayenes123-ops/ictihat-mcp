@@ -1,29 +1,63 @@
-"""Emsal (UYAP emsal karar) adaptörü: emsal.uyap.gov.tr."""
+"""Emsal (UYAP) adaptörü — yeni emsal-karar servisi.
 
+Eski emsal.uyap.gov.tr/aramadetaylist endpoint'i sitenin SPA geçişiyle 405
+dönmeye başladı (2026-12-12'de doğrulandı). Yeni sözleşme, SPA bundle
+analiziyle çıkarıldı: servis Bedesten hostunda yaşıyor
+(`https://bedesten.adalet.gov.tr/emsal-karar/*`), token zorunlu değil,
+gövde `{data: {...}}` zarfında. Arama yanıtı Bedesten ile aynı şemayı
+kullanır (`emsalKararList`); belge `getDocContent` ile base64 gelir.
+
+Hız sınırı: aynı host/IP limiti paylaşıldığı için bucket Bedesten'le AYNI
+durum dosyasını kullanır (bkz. __init__).
+"""
+
+from base64 import b64decode
 from typing import Any, Optional
 
 from ..config import Settings
 from ..core.cache import DocumentCache
-from ..core.errors import NotFound
+from ..core.errors import NotFound, UpstreamError
 from ..core.http import BaseSourceClient
-from ..core.markdown import html_to_markdown
+from ..core.markdown import bytes_to_markdown
 from ..core.models import DecisionDocument, SearchHit, SearchResult
+from ..core.ratelimit import TokenBucket
+from .bedesten import _iso_range
+
+ITEM_TYPES = (
+    "YARGITAYKARARI",
+    "YERELHUKUK",
+    "DANISTAYKARAR",
+    "ISTINAFHUKUK",
+    "UYUSMAZLIK",
+    "ANAYASA",
+    "AIHM",
+    "KYB",
+)
 
 
 class EmsalSource(BaseSourceClient):
     name = "emsal"
-    base_url = "https://emsal.uyap.gov.tr"
+    base_url = "https://bedesten.adalet.gov.tr"
     headers = {
-        "Content-Type": "application/json; charset=UTF-8",
-        "X-Requested-With": "XMLHttpRequest",
+        "Content-Type": "application/json",
+        "Origin": "https://emsal.uyap.gov.tr",
+        "Referer": "https://emsal.uyap.gov.tr/",
     }
 
     def __init__(self, settings: Settings, cache: DocumentCache):
         super().__init__(settings)
         self.cache = cache
-        # Upstream verify=False kullanıyordu; varsayılan güvenli: True.
         options = settings.source_options.get("emsal", {})
         self.verify = bool(options.get("verify", True))
+        # Aynı host + IP limiti: Bedesten bucket durumunu paylaş.
+        bed_rate = settings.rate_for("bedesten")
+        self.bucket = TokenBucket(
+            "bedesten",
+            capacity=bed_rate.capacity,
+            refill_per_s=bed_rate.refill_per_s,
+            max_wait_s=bed_rate.max_wait_s,
+            state_path=settings.cache_dir.parent / "ratelimit" / "bedesten.json",
+        )
 
     @staticmethod
     def _build_payload(
@@ -33,48 +67,65 @@ class EmsalSource(BaseSourceClient):
         page_size: int,
         start_date: Optional[str] = None,
         end_date: Optional[str] = None,
+        item_types: Optional[list[str]] = None,
     ) -> dict[str, Any]:
+        iso_start, iso_end = _iso_range(start_date, end_date)
         data: dict[str, Any] = {
-            "arananKelime": keyword or "",
-            "Bam Hukuk Mahkemeleri": "",
-            "Hukuk Mahkemeleri": "",
-            "siralama": "1",
-            "siralamaDirection": "desc",
-            "pageSize": max(1, min(int(page_size), 10)),
+            "andKelimeler": [keyword] if keyword else [],
+            "birimAdiList": [],
+            "esasNoSiraEnd": None,
+            "esasNoSiraStart": None,
+            "esasNoYil": None,
+            "kararNoSiraEnd": None,
+            "kararNoSiraStart": None,
+            "kararNoYil": None,
+            "kararTarihiEnd": iso_end,
+            "kararTarihiStart": iso_start,
+            "pageSize": max(1, min(int(page_size), 100)),
             "pageNumber": max(1, int(page)),
+            # UI şemasıyla birebir: sortFieldKod 0 = karar tarihine göre; alan adları farklı olursa API itemTypeList'i de yok sayabiliyor (canlıda ölçüldü).
+            "sortFieldKod": 0,
+            "sortDirection": "DESC",
         }
-        if start_date:
-            data["baslangicTarihi"] = start_date
-        if end_date:
-            data["bitisTarihi"] = end_date
-        # Boşları at: upstream da aynı temizliği yapıyor, API boş alanlara duyarlı.
-        cleaned = {k: v for k, v in data.items() if v != ""}
-        return {"data": cleaned}
+        chosen = [t for t in (item_types or []) if t in ITEM_TYPES]
+        if chosen:
+            data["itemTypeList"] = chosen
+        return {"data": data}
 
     @staticmethod
     def _parse_search(payload: Any, *, page: int, page_size: int) -> SearchResult:
-        inner = ((payload or {}).get("data") or {})
+        data = (payload or {}).get("data") or {}
         hits: list[SearchHit] = []
-        for item in inner.get("data") or []:
-            doc_id = str(item.get("id") or "")
+        for item in data.get("emsalKararList") or []:
+            doc_id = str(item.get("documentId") or "")
             if not doc_id:
                 continue
+            item_type = item.get("itemType") or {}
+            case_no = item.get("esasNo") or (
+                f"{item['esasNoYil']}/{item['esasNoSira']}"
+                if item.get("esasNoYil") and item.get("esasNoSira")
+                else None
+            )
+            decision_no = item.get("kararNo") or (
+                f"{item['kararNoYil']}/{item['kararNoSira']}"
+                if item.get("kararNoYil") and item.get("kararNoSira")
+                else None
+            )
             hits.append(
                 SearchHit(
                     source="emsal",
                     doc_id=doc_id,
-                    court="Emsal/UYAP",
-                    chamber=item.get("daire"),
-                    case_no=item.get("esasNo"),
-                    decision_no=item.get("kararNo"),
-                    date=item.get("kararTarihi"),
-                    subject=item.get("arananKelime") or None,
-                    url=f"https://emsal.uyap.gov.tr/getDokuman?id={doc_id}",
+                    court=item_type.get("description") or item_type.get("name"),
+                    chamber=item.get("birimAdi"),
+                    case_no=str(case_no) if case_no else None,
+                    decision_no=str(decision_no) if decision_no else None,
+                    date=item.get("kararTarihiStr") or item.get("kararTarihi"),
+                    url=f"https://emsal.uyap.gov.tr/karar/{doc_id}",
                 )
             )
         return SearchResult(
             source="emsal",
-            total=int(inner.get("recordsTotal") or inner.get("recordsFiltered") or 0),
+            total=int(data.get("total") or 0),
             page=page,
             page_size=page_size,
             hits=hits,
@@ -88,27 +139,41 @@ class EmsalSource(BaseSourceClient):
         page_size: int = 10,
         start_date: Optional[str] = None,
         end_date: Optional[str] = None,
+        item_types: Optional[list[str]] = None,
     ) -> SearchResult:
         payload = self._build_payload(
-            query, page=page, page_size=page_size, start_date=start_date, end_date=end_date
+            query,
+            page=page,
+            page_size=page_size,
+            start_date=start_date,
+            end_date=end_date,
+            item_types=item_types,
         )
-        raw = await self.post_json("/aramadetaylist", payload)
+        raw = await self.post_json("/emsal-karar/getEmsalKarar", payload)
         return self._parse_search(raw, page=page, page_size=page_size)
 
     async def get_document(self, doc_id: str) -> DecisionDocument:
         cached = self.cache.get(self.name, doc_id)
         if cached is not None:
             return cached
-        raw = await self.get_json(f"/getDokuman?id={doc_id}")
-        html_content = (raw or {}).get("data")
-        if not isinstance(html_content, str) or not html_content.strip():
+        raw = await self.post_json(
+            "/emsal-karar/getDocContent", {"data": {"documentId": doc_id}}
+        )
+        data = (raw or {}).get("data") or {}
+        content_b64 = data.get("content")
+        if not content_b64:
             raise NotFound(f"emsal: belge bulunamadı: {doc_id}")
-        markdown = await html_to_markdown(html_content)
+        try:
+            content = b64decode(content_b64)
+        except Exception as exc:
+            raise UpstreamError(f"emsal: base64 çözülemedi: {exc}", source=self.name) from exc
+        mime = data.get("mimeType") or ("application/pdf" if content[:4] == b"%PDF" else "text/html")
+        markdown = await bytes_to_markdown(content, mime)
         doc = DecisionDocument(
             source=self.name,
             doc_id=doc_id,
-            url=f"https://emsal.uyap.gov.tr/getDokuman?id={doc_id}",
-            mime_type="text/html",
+            url=f"https://emsal.uyap.gov.tr/karar/{doc_id}",
+            mime_type=mime,
             markdown=markdown,
             total_chars=len(markdown),
         )
