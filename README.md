@@ -211,8 +211,8 @@ uv run pytest                     # birim testleri
 uv run python scripts/live_smoke.py   # canlı duman testi (yavaş, gerçek API)
 ```
 
-CI üç platformda (Linux, macOS, Windows) ve Python 3.11/3.12/3.13'te testleri
-koşar. Hata bildirimi ve katkı için GitHub Issues/PR kullanabilirsiniz.
+Testler Linux, macOS ve Windows'ta Python 3.11+ ile çalışacak şekilde
+yazıldı. Hata bildirimi ve katkı için GitHub Issues/PR kullanabilirsiniz.
 Kod stili mevcut dosyalardaki düzeni izler; yeni davranış için test ekleyin.
 
 ## Yasal uyarı
