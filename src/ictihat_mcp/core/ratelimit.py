@@ -5,20 +5,25 @@ IP bazlı hız sınırlarına karşı istekleri aralıklar; 429 gelirse bucket'�
 `Retry-After` süresince dondurur; bekleme üst sınırı aşılırsa sessizce
 uyumak yerine yapılandırılmış RateLimited fırlatır.
 
-v2: `state_path` verilirse durum bir JSON dosyasına yazılır ve kilit (flock)
+v2: `state_path` verilirse durum bir JSON dosyasına yazılır ve dosya kilidi
 altında güncellenir — böylece aynı makinedeki birden çok MCP süreci aynı
 limiti paylaşır (eskiden her süreç kendi bucket'ıyla limitin katlarını
 aşıyordu). Zaman kaynağı CLOCK_MONOTONIC olduğu için süreçler arası
-karşılaştırılabilir.
+karşılaştırılabilir. Kilit `filelock` ile alınır: Linux/macOS'ta flock,
+Windows'ta msvcrt; böylece paket üç platformda da çalışır.
 """
 
 import asyncio
-import fcntl
 import json
 import time
 from pathlib import Path
 
+from filelock import FileLock
+
 from .errors import RateLimited
+
+# penalize en fazla 60,5 sn ileri kilitler; bunun ötesi önceki önyüklemeden kalma bayat durumdur
+_STALE_LOCK_AHEAD_S = 65.0
 
 
 class TokenBucket:
@@ -67,7 +72,10 @@ class TokenBucket:
         tmp.replace(self.state_path)
 
     def _refill(self, tokens: float, last: float, now: float) -> tuple[float, float]:
-        tokens = min(self.capacity, tokens + (now - last) * self.refill_per_s)
+        # CLOCK_MONOTONIC süreçler arası karşılaştırılabilir ama yeniden başlatmada
+        # sıfırlanır; now < last durumunda negatif tüketim üretmemek için taban sıfır.
+        tokens = max(0.0, tokens)
+        tokens = min(self.capacity, tokens + max(0.0, now - last) * self.refill_per_s)
         return tokens, now
 
     # --- ana akış -----------------------------------------------------------
@@ -97,11 +105,11 @@ class TokenBucket:
                 return None
             return (1.0 - self._tokens) / self.refill_per_s
 
-        lock_file = open(self._lock_path(), "a+")  # noqa: SIM115 - flock süresi kısa
-        try:
-            fcntl.flock(lock_file, fcntl.LOCK_EX)
+        with FileLock(str(self._lock_path())):
             tokens, last, not_before = self._read_state()
             now = time.monotonic()
+            if last > now or not_before > now + _STALE_LOCK_AHEAD_S:
+                tokens, last, not_before = self.capacity, now, 0.0
             if now < not_before:
                 return not_before - now
             tokens, last = self._refill(tokens, last, now)
@@ -111,9 +119,6 @@ class TokenBucket:
                 return None
             self._write_state(tokens, last, not_before)
             return (1.0 - tokens) / self.refill_per_s
-        finally:
-            fcntl.flock(lock_file, fcntl.LOCK_UN)
-            lock_file.close()
 
     def penalize(self, retry_after_s: float) -> None:
         """429 sonrası bucket'ı verilen süre boyunca dondur (tüm süreçlerle paylaşılır)."""
@@ -124,14 +129,12 @@ class TokenBucket:
             self._tokens = 0.0
             self._last = time.monotonic()
             return
-        lock_file = open(self._lock_path(), "a+")  # noqa: SIM115
-        try:
-            fcntl.flock(lock_file, fcntl.LOCK_EX)
-            _tokens, _last, not_before = self._read_state()
-            self._write_state(0.0, time.monotonic(), max(not_before, until))
-        finally:
-            fcntl.flock(lock_file, fcntl.LOCK_UN)
-            lock_file.close()
+        with FileLock(str(self._lock_path())):
+            _tokens, last, not_before = self._read_state()
+            now = time.monotonic()
+            if last > now or not_before > now + _STALE_LOCK_AHEAD_S:
+                not_before = 0.0
+            self._write_state(0.0, now, max(not_before, until))
 
     def penalize_from_response(self, retry_after_header: str | None) -> float:
         try:

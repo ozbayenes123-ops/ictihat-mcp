@@ -20,7 +20,7 @@ from ..core.errors import NotFound, UpstreamError
 from ..core.http import BaseSourceClient
 from ..core.markdown import bytes_to_markdown
 from ..core.models import DecisionDocument, SearchHit, SearchResult
-from ..core.query import clean_date_str
+from ..core.query import clean_date_str, parse_query
 from ..core.ratelimit import TokenBucket
 from .bedesten import _iso_range
 
@@ -36,9 +36,25 @@ ITEM_TYPES = (
 )
 
 
+def _keyword_elements(query: str) -> list[str]:
+    """Emsal `andKelimeler` listesi: çift tırnak tam ifade, +zorunlu, -hariç destekler."""
+    text = query.strip()
+    if not text:
+        return []
+    spec = parse_query(text)
+    if spec.has_operators:
+        return [text]
+    parts: list[str] = [f'"{p}"' for p in spec.phrases if p]
+    parts.extend(spec.terms)
+    parts.extend(spec.required)
+    parts.extend(f"-{t}" for t in spec.excluded)
+    return parts or [text]
+
+
 class EmsalSource(BaseSourceClient):
     name = "emsal"
     base_url = "https://bedesten.adalet.gov.tr"
+    search_url_markers = ("search", "getemsalkarar")
     headers = {
         "Content-Type": "application/json",
         "Origin": "https://emsal.uyap.gov.tr",
@@ -72,7 +88,7 @@ class EmsalSource(BaseSourceClient):
     ) -> dict[str, Any]:
         iso_start, iso_end = _iso_range(start_date, end_date)
         data: dict[str, Any] = {
-            "andKelimeler": [keyword] if keyword else [],
+            "andKelimeler": _keyword_elements(keyword),
             "birimAdiList": [],
             "esasNoSiraEnd": None,
             "esasNoSiraStart": None,
@@ -142,6 +158,8 @@ class EmsalSource(BaseSourceClient):
         end_date: Optional[str] = None,
         item_types: Optional[list[str]] = None,
     ) -> SearchResult:
+        page = max(1, int(page))
+        page_size = max(1, min(int(page_size), 100))
         payload = self._build_payload(
             query,
             page=page,

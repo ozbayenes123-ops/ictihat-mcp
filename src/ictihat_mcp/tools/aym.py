@@ -21,6 +21,7 @@ def register(app: FastMCP, source: AymSource, chunk_size: int) -> None:
 
         karar_tipi: "NormDenetimi" (varsayılan) veya "BireyselBasvuru".
         query boş bırakılırsa ilk sayfa listelenir.
+        page_size: 1-50 arası (üstü 50'ye kırpılır).
         rerank_limit: İlk N kaydı belge metnine göre puanlayıp yeniden sırala (0=kapalı, en çok 20).
         """
         try:

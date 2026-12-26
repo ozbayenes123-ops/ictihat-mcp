@@ -163,6 +163,8 @@ class BedestenSource(BaseSourceClient):
         date_end: Optional[str] = None,
     ) -> SearchResult:
         # Sorgu zekâsı: tırnak/+/- söz dizimi doğru kurulup Bedesten'e öyle gider.
+        page = max(1, int(page))
+        page_size = max(1, min(int(page_size), 10))
         spec = parse_query(query)
         phrase = build_bedesten_phrase(spec)
         payload = self._build_payload(

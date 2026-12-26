@@ -44,6 +44,7 @@ class Chunk:
     chunk_idx: int
     text: str
     terms: Counter = field(default_factory=Counter)
+    karar_tipi: str | None = None
 
 
 @dataclass
@@ -54,6 +55,7 @@ class SemanticHit:
     chunk_idx: int
     score: float
     snippet: str
+    karar_tipi: str | None = None
 
 
 def chunk_text(text: str, *, size: int = 1200, overlap: int = 200) -> list[str]:
@@ -113,12 +115,17 @@ def build_index(cache_dir: Path) -> list[Chunk]:
             continue
         source = meta.get("source") or ""
         doc_id = meta.get("doc_id") or ""
+        karar_tipi: str | None = None
         if not source or not doc_id or ":" in doc_id:
+            if source == "aym" and ":" in doc_id:
+                karar_tipi = doc_id.split(":", 1)[0] or None
             recovered = _doc_id_from_url(meta.get("url"), source)
             if recovered is None:
                 continue
             source, doc_id = recovered
         url = meta.get("url")
+        if source == "aym" and not karar_tipi and url:
+            karar_tipi = (parse_qs(urlparse(url).query).get("type") or [None])[0]
         for idx, piece in enumerate(chunk_text(text)):
             chunks.append(
                 Chunk(
@@ -128,9 +135,48 @@ def build_index(cache_dir: Path) -> list[Chunk]:
                     chunk_idx=idx,
                     text=piece,
                     terms=Counter(tokenize(piece)),
+                    karar_tipi=karar_tipi,
                 )
             )
     return chunks
+
+
+_INDEX_CACHE: dict[str, tuple[tuple, list[Chunk]]] = {}
+
+
+def _cache_signature(cache_dir: Path) -> tuple:
+    entries: list[tuple[str, int, int, int, int]] = []
+    if not cache_dir.exists():
+        return ()
+    for meta_path in cache_dir.glob("*.json"):
+        md_path = meta_path.with_suffix(".md")
+        try:
+            meta_stat = meta_path.stat()
+            md_stat = md_path.stat()
+        except OSError:
+            continue
+        entries.append((
+            meta_path.name, meta_stat.st_mtime_ns, meta_stat.st_size,
+            md_stat.st_mtime_ns, md_stat.st_size,
+        ))
+    entries.sort()
+    return tuple(entries)
+
+
+def get_index(cache_dir: Path) -> list[Chunk]:
+    """build_index sonucunu dizin değişmedikçe bellekte tutar."""
+    key = str(cache_dir)
+    signature = _cache_signature(cache_dir)
+    hit = _INDEX_CACHE.get(key)
+    if hit is not None and hit[0] == signature:
+        return hit[1]
+    chunks = build_index(cache_dir)
+    _INDEX_CACHE[key] = (signature, chunks)
+    return chunks
+
+
+def clear_index_cache() -> None:
+    _INDEX_CACHE.clear()
 
 
 def search_index(
@@ -185,6 +231,7 @@ def search_index(
                 chunk_idx=chunk.chunk_idx,
                 score=round(score, 3),
                 snippet=" ".join(snippet.split()),
+                karar_tipi=chunk.karar_tipi,
             )
         )
     hits.sort(key=lambda h: h.score, reverse=True)
@@ -249,6 +296,7 @@ def search_index_embedded(
                 chunk_idx=chunk.chunk_idx,
                 score=round(float(score), 4),
                 snippet=" ".join(snippet.split()),
+                karar_tipi=chunk.karar_tipi,
             )
         )
         if len(hits) >= top_k:

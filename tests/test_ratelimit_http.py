@@ -1,11 +1,15 @@
 import asyncio
+import json
+import time
 
 import pytest
 
 from ictihat_mcp.config import Settings, SourceRate
+from ictihat_mcp.core.cache import DocumentCache
 from ictihat_mcp.core.errors import RateLimited
 from ictihat_mcp.core.http import BaseSourceClient
 from ictihat_mcp.core.ratelimit import TokenBucket
+from ictihat_mcp.sources.emsal import EmsalSource
 
 
 def test_shared_bucket_across_instances(tmp_path):
@@ -30,6 +34,37 @@ def test_shared_penalize_across_instances(tmp_path):
     async def run():
         with pytest.raises(RateLimited):
             await b.acquire()
+
+    asyncio.run(run())
+
+
+def test_shared_bucket_recovers_from_stale_state_after_reboot(tmp_path):
+    state = tmp_path / "bedesten.json"
+    stale = time.monotonic() + 10_000
+    state.write_text(
+        json.dumps({"tokens": 0.0, "last": stale, "not_before": stale}),
+        encoding="utf-8",
+    )
+    bucket = TokenBucket("bedesten", capacity=1, refill_per_s=0.05, max_wait_s=0.05, state_path=state)
+
+    async def run():
+        await bucket.acquire()
+        with pytest.raises(RateLimited):
+            await bucket.acquire()
+
+    asyncio.run(run())
+
+
+def test_shared_bucket_ignores_negative_token_debt(tmp_path):
+    state = tmp_path / "aym.json"
+    state.write_text(
+        json.dumps({"tokens": -3000.0, "last": time.monotonic(), "not_before": 0.0}),
+        encoding="utf-8",
+    )
+    bucket = TokenBucket("aym", capacity=1, refill_per_s=100.0, max_wait_s=1.0, state_path=state)
+
+    async def run():
+        await bucket.acquire()
 
     asyncio.run(run())
 
@@ -117,3 +152,21 @@ def test_search_cache_avoids_second_request(tmp_path):
     assert first == second == {"n": 1}
     assert third == {"n": 2}
     assert fake.calls == 2
+
+
+def test_emsal_search_response_cached(tmp_path):
+    fake = _FakeHttp([
+        _FakeResponse(200, {"data": {"total": 1}}),
+        _FakeResponse(200, {"data": {"total": 2}}),
+    ])
+    settings = _dummy_settings(tmp_path)
+    src = EmsalSource(settings, DocumentCache(settings.cache_dir, enabled=False))
+    src._http = fake
+
+    async def run():
+        return await src.post_json("/emsal-karar/getEmsalKarar", {"data": {"andKelimeler": ["kira"]}})
+
+    first = asyncio.run(run())
+    second = asyncio.run(run())
+    assert first == second == {"data": {"total": 1}}
+    assert fake.calls == 1

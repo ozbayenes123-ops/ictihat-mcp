@@ -14,6 +14,7 @@ from ictihat_mcp.server import build  # noqa: E402
 
 async def main() -> None:
     _app, sources, settings = build()
+    had_error = False
     for name, source in sources.items():
         print(f"== {name} ==")
         try:
@@ -35,9 +36,12 @@ async def main() -> None:
                     doc = await source.get_document(hit.doc_id)
                 print(f"  belge: {doc.total_chars} karakter, ilk 120: {doc.markdown[:120]!r}")
         except Exception as exc:  # noqa: BLE001 - duman testi, her kaynak bağımsız raporlanır
+            had_error = True
             print(f"  HATA: {type(exc).__name__}: {exc}")
         finally:
             await source.aclose()
+    if had_error:
+        sys.exit(1)
 
 
 if __name__ == "__main__":

@@ -40,6 +40,7 @@ class BaseSourceClient:
     headers: dict[str, str] = {}
     verify: bool = True
     max_retries: int = 2
+    search_url_markers: tuple[str, ...] = ("search",)
 
     def __init__(self, settings: Settings):
         self.settings = settings
@@ -132,7 +133,7 @@ class BaseSourceClient:
         # (ajan yeniden denemeleri dahil) kaynağa gitmez.
         cache_key: str | None = None
         ttl = self.settings.search_cache_ttl_s
-        if ttl > 0 and "search" in url.lower():
+        if ttl > 0 and any(marker in url.lower() for marker in self.search_url_markers):
             raw_key = url + "|" + json_lib.dumps(payload, sort_keys=True, ensure_ascii=False, default=str)
             cache_key = hashlib.sha256(raw_key.encode("utf-8")).hexdigest()
             hit = self._search_cache.get(cache_key)

@@ -1,8 +1,12 @@
+import asyncio
+
 import pytest
 
+from ictihat_mcp.config import Settings
+from ictihat_mcp.core.cache import DocumentCache
 from ictihat_mcp.sources.aym import AymSource, build_document_url, encode_document_token
 from ictihat_mcp.sources.bedesten import BedestenSource
-from ictihat_mcp.sources.emsal import EmsalSource
+from ictihat_mcp.sources.emsal import EmsalSource, _keyword_elements
 
 
 def test_bedesten_payload_chamber_mapping():
@@ -114,3 +118,58 @@ def test_bedesten_chambers_generated():
     with pytest.raises(Exception):
         BedestenSource._build_payload("x", court_types=[], chamber="ALL", page=1,
                                       page_size=10, date_start=None, date_end=None)["data"]["birimAdi"]
+
+
+def _offline_source(cls, tmp_path, monkeypatch, fake_post):
+    settings = Settings(cache_dir=tmp_path / "docs")
+    src = cls(settings, DocumentCache(tmp_path / "docs", enabled=False))
+    monkeypatch.setattr(src, "post_json", fake_post)
+    return src
+
+
+def test_bedesten_page_size_reported_clamped(tmp_path, monkeypatch):
+    seen = {}
+
+    async def fake_post(url, payload):
+        seen.update(payload["data"])
+        return {"data": {"total": 0, "emsalKararList": []}}
+
+    src = _offline_source(BedestenSource, tmp_path, monkeypatch, fake_post)
+    result = asyncio.run(src.search("kira", page_size=99))
+    assert result.page_size == 10
+    assert seen["pageSize"] == 10
+
+
+def test_aym_page_size_reported_clamped(tmp_path, monkeypatch):
+    seen = {}
+
+    async def fake_post(url, body):
+        seen.update(body)
+        return {"total": 0, "data": []}
+
+    src = _offline_source(AymSource, tmp_path, monkeypatch, fake_post)
+    result = asyncio.run(src.search("x", page_size=999))
+    assert result.page_size == 50
+    assert seen["size"] == 50
+
+
+def test_emsal_page_size_reported_clamped(tmp_path, monkeypatch):
+    seen = {}
+
+    async def fake_post(url, payload):
+        seen.update(payload["data"])
+        return {"data": {"total": 0, "emsalKararList": []}}
+
+    src = _offline_source(EmsalSource, tmp_path, monkeypatch, fake_post)
+    result = asyncio.run(src.search("kira", page_size=999))
+    assert result.page_size == 100
+    assert seen["pageSize"] == 100
+
+
+def test_emsal_keyword_elements():
+    assert _keyword_elements("") == []
+    assert _keyword_elements("kira tahliye") == ["kira", "tahliye"]
+    assert _keyword_elements('"kira tahliye" -tahliye') == ['"kira tahliye"', "-tahliye"]
+    assert _keyword_elements("+kira -tahliye") == ["kira", "-tahliye"]
+    assert _keyword_elements("kira AND tahliye") == ["kira AND tahliye"]
+    assert _keyword_elements("kira OR tahliye") == ["kira OR tahliye"]

@@ -97,7 +97,9 @@ class AymSource(BaseSourceClient):
     ) -> SearchResult:
         if karar_tipi not in KARAR_TIPLERI:
             raise ValueError(f"karar_tipi {KARAR_TIPLERI} içinde olmalı: {karar_tipi!r}")
-        body: dict[str, Any] = {"kararTipi": karar_tipi, "page": max(1, page), "size": max(1, min(page_size, 50))}
+        page = max(1, int(page))
+        page_size = max(1, min(int(page_size), 50))
+        body: dict[str, Any] = {"kararTipi": karar_tipi, "page": page, "size": page_size}
         if query:
             # Tek tırnaklı ifade tüm sorguysa KBB'de alt dizgi araması olarak gönder.
             spec = parse_query(query)

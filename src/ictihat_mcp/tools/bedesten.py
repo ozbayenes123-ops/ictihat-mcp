@@ -30,6 +30,7 @@ def register(app: FastMCP, source: BedestenSource, chunk_size: int) -> None:
         chamber: Daire kodu (ALL, H1-H23, C1-C23, D1-D17, HGK, CGK, DBGK...).
             Kod listesi için: bkz. sources/bedesten.py CHAMBERS.
         date_start/date_end: ISO 8601 tarih aralığı (örn. 2024-01-01).
+        page_size: 1-10 arası (Bedesten API üst sınırı; üstü 10'a kırpılır).
         exact_phrase: Sorguyu tek tam-ifade olarak ara (sonuç kümesini dramatik daraltır).
         rerank_limit: İlk N kaydı belge metnine göre puanlayıp yeniden sırala (0=kapalı, en çok 20).
         """
@@ -51,7 +52,7 @@ def register(app: FastMCP, source: BedestenSource, chunk_size: int) -> None:
                     source, result, effective, limit=min(rerank_limit, 20)
                 )
             return result
-        except IctihatError as exc:
+        except (IctihatError, ValueError) as exc:
             raise RuntimeError(tool_error_message(exc)) from exc
 
     @app.tool(tags={"bedesten", "belge"})

@@ -23,7 +23,9 @@ def register(app: FastMCP, source: EmsalSource, chunk_size: int) -> None:
     ) -> SearchResult:
         """Emsal karar servisinde (Bedesten hostundaki emsal-karar API) ara.
 
+        query: Çift tırnak tam ifade, +zorunlu, -hariç sözdizimi; boşlukla ayrılan terimler AND'lenir.
         start_date/end_date: YYYY-MM-DD veya GG.AA.YYYY karar tarihi aralığı.
+        page_size: 1-100 arası (üstü 100'e kırpılır).
         item_types: örn. ["YARGITAYKARARI", "YERELHUKUK", "UYUSMAZLIK", "ANAYASA", "AIHM", "KYB"].
         rerank_limit: İlk N kaydı belge metnine göre puanlayıp yeniden sırala (0=kapalı, en çok 20).
         """
@@ -35,7 +37,7 @@ def register(app: FastMCP, source: EmsalSource, chunk_size: int) -> None:
             if rerank_limit > 0:
                 result = await rerank_results(source, result, query, limit=min(rerank_limit, 20))
             return result
-        except IctihatError as exc:
+        except (IctihatError, ValueError) as exc:
             raise RuntimeError(tool_error_message(exc)) from exc
 
     @app.tool(tags={"emsal", "belge"})

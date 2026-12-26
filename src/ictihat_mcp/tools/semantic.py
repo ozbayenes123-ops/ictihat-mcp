@@ -9,7 +9,7 @@ from fastmcp import FastMCP
 import logging
 
 from ..config import Settings
-from ..core.semantic import SemanticHit, build_index, search_index, search_index_embedded
+from ..core.semantic import SemanticHit, get_index, search_index, search_index_embedded
 
 logger = logging.getLogger(__name__)
 
@@ -26,9 +26,10 @@ def register(app: FastMCP, settings: Settings) -> None:
         Doğal dilde soru yaz (örn. "evli kadının yalnızca bekârlık soyadını
         kullanması"): indeks, kelime yoğunluğu + tam-ifade bonusuyla sıralar.
         source ile kaynak filtrelenebilir (bedesten/aym/emsal).
+        AYM hit'lerinde `karar_tipi` alanı doldurulur; get_aym_document'a aynen verilebilir.
         Korpus boşsa önce ilgili belgeleri get_*_document ile çekmek gerekir.
         """
-        chunks = build_index(settings.cache_dir)
+        chunks = get_index(settings.cache_dir)
         if not chunks:
             raise RuntimeError(
                 "[empty_corpus] Yerel indeks boş: önce search_* + get_*_document ile "
