@@ -71,6 +71,12 @@ Klonlamadan, doğrudan GitHub'dan çalıştırın:
 uvx --from "git+https://github.com/ozbayenes123-ops/ictihat-mcp@v0.1.0" ictihat-mcp
 ```
 
+Git kurulu değilse aynı sürümün wheel'ini kullanın:
+
+```bash
+uvx --from "https://github.com/ozbayenes123-ops/ictihat-mcp/releases/download/v0.1.0/ictihat_mcp-0.1.0-py3-none-any.whl" ictihat-mcp
+```
+
 Kalıcı kurulum:
 
 ```bash
