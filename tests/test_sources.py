@@ -115,7 +115,7 @@ def test_emsal_parse_search():
 def test_bedesten_chambers_generated():
     assert BedestenSource._build_payload("x", court_types=[], chamber="C7", page=1,
                                          page_size=10, date_start=None, date_end=None)["data"]["birimAdi"] == "7. Ceza Dairesi"
-    with pytest.raises(Exception):
+    with pytest.raises(KeyError):
         BedestenSource._build_payload("x", court_types=[], chamber="ALL", page=1,
                                       page_size=10, date_start=None, date_end=None)["data"]["birimAdi"]
 

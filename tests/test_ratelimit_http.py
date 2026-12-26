@@ -170,3 +170,16 @@ def test_emsal_search_response_cached(tmp_path):
     second = asyncio.run(run())
     assert first == second == {"data": {"total": 1}}
     assert fake.calls == 1
+
+
+def test_search_cache_prunes_to_max_entries(tmp_path):
+    fake = _FakeHttp([_FakeResponse(200, {"n": i}) for i in range(260)])
+    client = _Dummy(_dummy_settings(tmp_path), fake)
+
+    async def run():
+        for i in range(260):
+            await client.post_json("/x/search", {"q": i})
+
+    asyncio.run(run())
+    assert len(client._search_cache) <= 256
+    assert fake.calls == 260

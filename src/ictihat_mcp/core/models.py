@@ -4,7 +4,6 @@ Upstream kodda her modül kendi search/document modellerini tanımlıyordu
 (aynı kavram 23 kez). Burada tek bir şema var; kaynaklar buna eşler.
 """
 
-from typing import Optional
 
 from pydantic import BaseModel, Field
 
@@ -14,14 +13,14 @@ class SearchHit(BaseModel):
 
     source: str = Field(description="Kaynak adı (bedesten, aym, emsal)")
     doc_id: str = Field(description="Belgeyi getirmek için gereken kimlik")
-    court: Optional[str] = Field(default=None, description="Mahkeme/kurul adı")
-    chamber: Optional[str] = Field(default=None, description="Daire/birim adı")
-    case_no: Optional[str] = Field(default=None, description="Esas numarası")
-    decision_no: Optional[str] = Field(default=None, description="Karar numarası")
-    date: Optional[str] = Field(default=None, description="Karar tarihi (kaynağın verdiği biçimde)")
-    subject: Optional[str] = Field(default=None, description="Konu/aranan kelime bağlamı")
-    url: Optional[str] = Field(default=None, description="Kaynakta karar sayfası adresi")
-    score: Optional[float] = Field(default=None, description="Rerank puanı (yalnızca rerank_limit > 0 ise dolu)")
+    court: str | None = Field(default=None, description="Mahkeme/kurul adı")
+    chamber: str | None = Field(default=None, description="Daire/birim adı")
+    case_no: str | None = Field(default=None, description="Esas numarası")
+    decision_no: str | None = Field(default=None, description="Karar numarası")
+    date: str | None = Field(default=None, description="Karar tarihi (kaynağın verdiği biçimde)")
+    subject: str | None = Field(default=None, description="Konu/aranan kelime bağlamı")
+    url: str | None = Field(default=None, description="Kaynakta karar sayfası adresi")
+    score: float | None = Field(default=None, description="Rerank puanı (yalnızca rerank_limit > 0 ise dolu)")
 
 
 class SearchResult(BaseModel):
@@ -37,8 +36,8 @@ class DecisionDocument(BaseModel):
 
     source: str
     doc_id: str
-    url: Optional[str] = None
-    mime_type: Optional[str] = None
+    url: str | None = None
+    mime_type: str | None = None
     markdown: str = ""
     total_chars: int = 0
     total_pages: int = 0
@@ -53,7 +52,7 @@ class DocumentPage(BaseModel):
     total_pages: int
     total_chars: int
     text: str
-    url: Optional[str] = None
+    url: str | None = None
 
 
 def paginate_text(text: str, page: int, chunk_size: int) -> tuple[str, int]:

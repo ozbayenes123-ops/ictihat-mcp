@@ -1,6 +1,5 @@
 """Emsal (UYAP) tool'ları."""
 
-from typing import Optional
 
 from fastmcp import FastMCP
 
@@ -16,9 +15,9 @@ def register(app: FastMCP, source: EmsalSource, chunk_size: int) -> None:
         query: str,
         page: int = 1,
         page_size: int = 10,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
-        item_types: Optional[list[str]] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
+        item_types: list[str] | None = None,
         rerank_limit: int = 0,
     ) -> SearchResult:
         """Emsal karar servisinde (Bedesten hostundaki emsal-karar API) ara.

@@ -7,7 +7,7 @@ biçimiyle alındı; HTTP/rate-limit/cache davranışı çekirdekten gelir.
 
 import base64
 from datetime import date, datetime
-from typing import Any, Optional
+from typing import Any, ClassVar
 
 from ..config import Settings
 from ..core.cache import DocumentCache
@@ -58,7 +58,7 @@ def _parse_date(value: str) -> date:
     raise ValueError(f"anlaşılamayan tarih biçimi: {value!r} (örn. 2025-01-01 veya 01.01.2025)")
 
 
-def _iso_range(start: Optional[str], end: Optional[str]) -> tuple[Optional[str], Optional[str]]:
+def _iso_range(start: str | None, end: str | None) -> tuple[str | None, str | None]:
     """Bedesten tarih aralığını kurar.
 
     Canlıda ölçüldü (2026-12-12): düz `YYYY-MM-DD` sonucu boşaltıyor; tek uç
@@ -75,7 +75,7 @@ def _iso_range(start: Optional[str], end: Optional[str]) -> tuple[Optional[str],
 class BedestenSource(BaseSourceClient):
     name = "bedesten"
     base_url = "https://bedesten.adalet.gov.tr"
-    headers = {
+    headers: ClassVar[dict[str, str]] = {
         "Content-Type": "application/json; charset=utf-8",
         "AdaletApplicationName": "UyapMevzuat",
         "Origin": "https://mevzuat.adalet.gov.tr",
@@ -94,8 +94,8 @@ class BedestenSource(BaseSourceClient):
         chamber: str,
         page: int,
         page_size: int,
-        date_start: Optional[str],
-        date_end: Optional[str],
+        date_start: str | None,
+        date_end: str | None,
     ) -> dict[str, Any]:
         data: dict[str, Any] = {
             "pageSize": max(1, min(int(page_size), 10)),
@@ -155,21 +155,25 @@ class BedestenSource(BaseSourceClient):
         self,
         query: str,
         *,
-        court_types: Optional[list[str]] = None,
+        court_types: list[str] | None = None,
         chamber: str = "ALL",
         page: int = 1,
         page_size: int = 10,
-        date_start: Optional[str] = None,
-        date_end: Optional[str] = None,
+        date_start: str | None = None,
+        date_end: str | None = None,
     ) -> SearchResult:
         # Sorgu zekâsı: tırnak/+/- söz dizimi doğru kurulup Bedesten'e öyle gider.
         page = max(1, int(page))
         page_size = max(1, min(int(page_size), 10))
+        court_types = [str(t).upper() for t in (court_types or ["YARGITAYKARARI"])]
+        invalid = [t for t in court_types if t not in COURT_TYPES]
+        if invalid:
+            raise ValueError(f"court_types geçersiz: {invalid}; geçerli değerler: {COURT_TYPES}")
         spec = parse_query(query)
         phrase = build_bedesten_phrase(spec)
         payload = self._build_payload(
             phrase,
-            court_types=court_types or ["YARGITAYKARARI"],
+            court_types=court_types,
             chamber=chamber,
             page=page,
             page_size=page_size,
@@ -185,7 +189,7 @@ class BedestenSource(BaseSourceClient):
             )
             payload = self._build_payload(
                 loose,
-                court_types=court_types or ["YARGITAYKARARI"],
+                court_types=court_types,
                 chamber=chamber,
                 page=page,
                 page_size=page_size,

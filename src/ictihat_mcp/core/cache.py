@@ -7,6 +7,8 @@ belgelere genelleştirilmiş hâli. Anahtar: sha256(source + doc_id).
 
 import hashlib
 import json
+import os
+import uuid
 from pathlib import Path
 
 from .models import DecisionDocument
@@ -20,7 +22,7 @@ class DocumentCache:
             self.dir.mkdir(parents=True, exist_ok=True)
 
     def _key(self, source: str, doc_id: str) -> str:
-        return hashlib.sha256(f"{source}:{doc_id}".encode("utf-8")).hexdigest()
+        return hashlib.sha256(f"{source}:{doc_id}".encode()).hexdigest()
 
     def _paths(self, source: str, doc_id: str) -> tuple[Path, Path]:
         key = self._key(source, doc_id)
@@ -34,7 +36,8 @@ class DocumentCache:
             return None
         try:
             meta = json.loads(meta_path.read_text(encoding="utf-8"))
-            mode = meta.pop("mode", None)
+            if meta.get("source") not in (None, source) or meta.get("doc_id") not in (None, doc_id):
+                return None
             text = md_path.read_text(encoding="utf-8")
             doc = DecisionDocument(
                 source=source,
@@ -52,8 +55,9 @@ class DocumentCache:
         if not self.enabled:
             return
         md_path, meta_path = self._paths(doc.source, doc.doc_id)
-        md_path.write_text(doc.markdown, encoding="utf-8")
-        meta_path.write_text(
+        self._atomic_write(md_path, doc.markdown)
+        self._atomic_write(
+            meta_path,
             json.dumps(
                 {
                     "url": doc.url,
@@ -63,5 +67,14 @@ class DocumentCache:
                 },
                 ensure_ascii=False,
             ),
-            encoding="utf-8",
         )
+
+    @staticmethod
+    def _atomic_write(path: Path, text: str) -> None:
+        tmp = path.with_name(f".{path.name}.{uuid.uuid4().hex}.tmp")
+        try:
+            tmp.write_text(text, encoding="utf-8")
+            os.replace(tmp, path)
+        finally:
+            if tmp.exists():
+                tmp.unlink(missing_ok=True)

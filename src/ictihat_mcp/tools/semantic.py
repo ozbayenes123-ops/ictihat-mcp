@@ -4,9 +4,9 @@ Korpus yalnızca daha önce `get_*_document` ile çekilmiş belgelerden oluşur;
 kapsamını genişletmek için önce ilgili belgeleri çekmek gerekir.
 """
 
-from fastmcp import FastMCP
-
 import logging
+
+from fastmcp import FastMCP
 
 from ..config import Settings
 from ..core.semantic import SemanticHit, get_index, search_index, search_index_embedded

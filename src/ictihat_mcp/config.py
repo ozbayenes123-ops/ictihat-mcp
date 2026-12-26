@@ -47,8 +47,6 @@ _SOURCE_DEFAULTS: dict[str, tuple[float, float, float]] = {
     "bedesten": (3.0, 3.5, 20.0),
     "emsal": (3.0, 3.5, 20.0),
     "aym": (5.0, 1.0, 10.0),
-    "kik": (2.0, 2.0, 15.0),
-    "sayistay": (2.0, 2.0, 15.0),
 }
 
 
@@ -81,7 +79,6 @@ class Settings:
 
 
 def load_settings() -> Settings:
-    # Sayıştay ve KİK adaptörleri duruyor ama varsayılan değil: istenirse ICTIHAT_SOURCES'a eklenir.
     raw_sources = os.getenv("ICTIHAT_SOURCES", "bedesten,aym,emsal")
     sources = tuple(s.strip().lower() for s in raw_sources.split(",") if s.strip())
     if not sources:

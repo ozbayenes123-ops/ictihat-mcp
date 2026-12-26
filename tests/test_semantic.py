@@ -1,6 +1,12 @@
 from ictihat_mcp.core.cache import DocumentCache
 from ictihat_mcp.core.models import DecisionDocument
-from ictihat_mcp.core.semantic import build_index, clear_index_cache, get_index, search_index, tokenize
+from ictihat_mcp.core.semantic import (
+    build_index,
+    clear_index_cache,
+    get_index,
+    search_index,
+    tokenize,
+)
 from ictihat_mcp.sources.aym import build_document_url
 
 
@@ -103,3 +109,16 @@ def test_index_karar_tipi_from_url_when_doc_id_is_plain(tmp_path):
     )
     chunks = build_index(cache.dir)
     assert chunks and all(c.karar_tipi == "BireyselBasvuru" for c in chunks)
+
+
+def test_index_preserves_colon_doc_id_for_non_aym(tmp_path):
+    cache = DocumentCache(tmp_path, enabled=True)
+    cache.put(
+        DecisionDocument(
+            source="custom",
+            doc_id="tip:123",
+            markdown="Kira sözleşmesi ve tahliye kararı. " * 6,
+        )
+    )
+    chunks = build_index(cache.dir)
+    assert [(c.source, c.doc_id) for c in chunks] == [("custom", "tip:123")]

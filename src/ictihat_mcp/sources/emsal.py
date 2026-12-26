@@ -12,7 +12,7 @@ durum dosyasını kullanır (bkz. __init__).
 """
 
 from base64 import b64decode
-from typing import Any, Optional
+from typing import Any, ClassVar
 
 from ..config import Settings
 from ..core.cache import DocumentCache
@@ -55,7 +55,7 @@ class EmsalSource(BaseSourceClient):
     name = "emsal"
     base_url = "https://bedesten.adalet.gov.tr"
     search_url_markers = ("search", "getemsalkarar")
-    headers = {
+    headers: ClassVar[dict[str, str]] = {
         "Content-Type": "application/json",
         "Origin": "https://emsal.uyap.gov.tr",
         "Referer": "https://emsal.uyap.gov.tr/",
@@ -82,9 +82,9 @@ class EmsalSource(BaseSourceClient):
         *,
         page: int,
         page_size: int,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
-        item_types: Optional[list[str]] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
+        item_types: list[str] | None = None,
     ) -> dict[str, Any]:
         iso_start, iso_end = _iso_range(start_date, end_date)
         data: dict[str, Any] = {
@@ -154,9 +154,9 @@ class EmsalSource(BaseSourceClient):
         *,
         page: int = 1,
         page_size: int = 10,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
-        item_types: Optional[list[str]] = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
+        item_types: list[str] | None = None,
     ) -> SearchResult:
         page = max(1, int(page))
         page_size = max(1, min(int(page_size), 100))

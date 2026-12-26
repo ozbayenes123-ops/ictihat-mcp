@@ -1,12 +1,11 @@
 """Bedesten tool'ları: tek API ile Yargıtay/Danıştay/yerel/istinaf/KYB."""
 
-from typing import Optional
 
 from fastmcp import FastMCP
 
 from ..core.errors import IctihatError
 from ..core.models import DocumentPage, SearchResult
-from ..sources.bedesten import COURT_TYPES, BedestenSource
+from ..sources.bedesten import BedestenSource
 from .common import document_page, rerank_results, tool_error_message
 
 
@@ -14,12 +13,12 @@ def register(app: FastMCP, source: BedestenSource, chunk_size: int) -> None:
     @app.tool(tags={"bedesten", "ictihat"})
     async def search_bedesten(
         query: str,
-        court_types: Optional[list[str]] = None,
+        court_types: list[str] | None = None,
         chamber: str = "ALL",
         page: int = 1,
         page_size: int = 10,
-        date_start: Optional[str] = None,
-        date_end: Optional[str] = None,
+        date_start: str | None = None,
+        date_end: str | None = None,
         exact_phrase: bool = False,
         rerank_limit: int = 0,
     ) -> SearchResult:
@@ -35,8 +34,13 @@ def register(app: FastMCP, source: BedestenSource, chunk_size: int) -> None:
         rerank_limit: İlk N kaydı belge metnine göre puanlayıp yeniden sırala (0=kapalı, en çok 20).
         """
         effective = query
-        if exact_phrase and not (query.strip().startswith('"') and query.strip().endswith('"')):
-            effective = f'"{query.strip()}"'
+        if exact_phrase:
+            # Gömülü tırnak/işaretler ifadeyi bozmasın: tüm sorguyu tek tam ifade say.
+            normalized = " ".join(
+                query.replace('"', " ").replace("“", " ").replace("”", " ").split()
+            )
+            if normalized:
+                effective = f'"{normalized}"'
         try:
             result = await source.search(
                 effective,

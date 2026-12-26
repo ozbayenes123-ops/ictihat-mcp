@@ -14,7 +14,7 @@ Code, OpenCode, Cursor vb.) arayıp tam metinlerini sayfalı olarak okumanızı 
 
 ## Ne sunar?
 
-- **Üç varsayılan kaynak, yedi araç**: Bedesten, AYM ve Emsal için arama +
+- **Üç kaynak, yedi araç**: Bedesten, AYM ve Emsal için arama +
   belge getirme; ayrıca indirilmiş belgeler üstünde yerel arama.
 - **Paylaşılan hız sınırı**: aynı makinedeki tüm MCP süreçleri tek token
   bucket'ı paylaşır; 429'da bekleyip yeniden dener, kaynağı kilitlemez.
@@ -26,16 +26,11 @@ Code, OpenCode, Cursor vb.) arayıp tam metinlerini sayfalı olarak okumanızı 
 
 ## Kaynaklar
 
-| Kaynak | Kapsam | Varsayılan |
-|---|---|---|
-| `bedesten` | Bedesten API: Yargıtay, Danıştay, yerel hukuk, istinaf, KYB | açık |
-| `aym` | Anayasa Mahkemesi Kararlar Bilgi Bankası: Norm Denetimi + Bireysel Başvuru | açık |
-| `emsal` | UYAP Emsal kararları (Bedesten hostundaki emsal-karar servisi) | açık |
-| `kik` | Kamu İhale Kurulu kararları (EKAP v2) | kapalı |
-| `sayistay` | Sayıştay Genel Kurul / Temyiz Kurulu / daire kararları | kapalı |
-
-KİK ve Sayıştay adaptörleri kodda hazırdır; açmak için
-`ICTIHAT_SOURCES=bedesten,aym,emsal,kik,sayistay` verin.
+| Kaynak | Kapsam |
+|---|---|
+| `bedesten` | Bedesten API: Yargıtay, Danıştay, yerel hukuk, istinaf, KYB |
+| `aym` | Anayasa Mahkemesi Kararlar Bilgi Bankası: Norm Denetimi + Bireysel Başvuru |
+| `emsal` | UYAP Emsal kararları (Bedesten hostundaki emsal-karar servisi) |
 
 > **Emsal notu:** Eski `/aramadetaylist` endpoint'i 405 dönüyordu. SPA bundle
 > analizinde yeni sözleşme bulundu: servis Bedesten hostunda
@@ -68,19 +63,19 @@ Gereksinim: Python 3.11+ ve [uv](https://docs.astral.sh/uv/).
 Klonlamadan, doğrudan GitHub'dan çalıştırın:
 
 ```bash
-uvx --from "git+https://github.com/ozbayenes123-ops/ictihat-mcp@v0.1.0" ictihat-mcp
+uvx --from "git+https://github.com/ozbayenes123-ops/ictihat-mcp@v0.2.0" ictihat-mcp
 ```
 
 Git kurulu değilse aynı sürümün wheel'ini kullanın:
 
 ```bash
-uvx --from "https://github.com/ozbayenes123-ops/ictihat-mcp/releases/download/v0.1.0/ictihat_mcp-0.1.0-py3-none-any.whl" ictihat-mcp
+uvx --from "https://github.com/ozbayenes123-ops/ictihat-mcp/releases/download/v0.2.0/ictihat_mcp-0.2.0-py3-none-any.whl" ictihat-mcp
 ```
 
 Kalıcı kurulum:
 
 ```bash
-uv tool install --from "git+https://github.com/ozbayenes123-ops/ictihat-mcp@v0.1.0" ictihat-mcp
+uv tool install --from "git+https://github.com/ozbayenes123-ops/ictihat-mcp@v0.2.0" ictihat-mcp
 ictihat-mcp
 ```
 
@@ -98,7 +93,7 @@ Semantik aramada embedding kullanmak isterseniz:
 
 ```bash
 uv tool install --with fastembed \
-  --from "git+https://github.com/ozbayenes123-ops/ictihat-mcp@v0.1.0" ictihat-mcp
+  --from "git+https://github.com/ozbayenes123-ops/ictihat-mcp@v0.2.0" ictihat-mcp
 export ICTIHAT_EMBEDDING=fastembed
 ```
 
@@ -113,7 +108,7 @@ export ICTIHAT_EMBEDDING=fastembed
       "command": "uvx",
       "args": [
         "--from",
-        "git+https://github.com/ozbayenes123-ops/ictihat-mcp@v0.1.0",
+        "git+https://github.com/ozbayenes123-ops/ictihat-mcp@v0.2.0",
         "ictihat-mcp"
       ]
     }
@@ -125,7 +120,7 @@ export ICTIHAT_EMBEDDING=fastembed
 
 ```bash
 claude mcp add ictihat -- uvx --from \
-  "git+https://github.com/ozbayenes123-ops/ictihat-mcp@v0.1.0" ictihat-mcp
+  "git+https://github.com/ozbayenes123-ops/ictihat-mcp@v0.2.0" ictihat-mcp
 ```
 
 ### OpenCode
@@ -139,7 +134,7 @@ claude mcp add ictihat -- uvx --from \
       "command": [
         "uvx",
         "--from",
-        "git+https://github.com/ozbayenes123-ops/ictihat-mcp@v0.1.0",
+        "git+https://github.com/ozbayenes123-ops/ictihat-mcp@v0.2.0",
         "ictihat-mcp"
       ],
       "enabled": true
@@ -166,7 +161,7 @@ claude mcp add ictihat -- uvx --from \
 
 | Değişken | Varsayılan | Anlam |
 |---|---|---|
-| `ICTIHAT_SOURCES` | `bedesten,aym,emsal` | Açık kaynaklar (virgüllü) |
+| `ICTIHAT_SOURCES` | `bedesten,aym,emsal` | Etkin kaynaklar (virgüllü) |
 | `ICTIHAT_TIMEOUT_S` | `60` | İstek zaman aşımı |
 | `ICTIHAT_CHUNK_SIZE` | `5000` | Belge sayfası karakter boyutu |
 | `ICTIHAT_CACHE` | `1` | Disk önbelleği açık mı |

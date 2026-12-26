@@ -7,8 +7,8 @@ modülün arkasına embedder arayüzü eklenecek; araç yüzeyi (`search_semanti
 değişmeyecek.
 
 Korpus yalnızca şimdiye kadar çekilmiş belgelerdir (canlı toplu hasat yok —
-kamu API'leri hız sınırlı); indeks her çağrıda cache'ten taze kurulur
-(birkaç MB için milisaniyeler mertebesi).
+kamu API'leri hız sınırlı); indeks, cache dizininin imzası değişmedikçe
+bellekte tutulur (bkz. get_index).
 """
 
 import base64
@@ -116,9 +116,11 @@ def build_index(cache_dir: Path) -> list[Chunk]:
         source = meta.get("source") or ""
         doc_id = meta.get("doc_id") or ""
         karar_tipi: str | None = None
-        if not source or not doc_id or ":" in doc_id:
-            if source == "aym" and ":" in doc_id:
-                karar_tipi = doc_id.split(":", 1)[0] or None
+        if source == "aym" and ":" in doc_id:
+            # AYM cache anahtarı "<karar_tipi>:<uuid>"; arama sonucunda uuid döner.
+            karar_tipi = doc_id.split(":", 1)[0] or None
+            doc_id = doc_id.split(":", 1)[1]
+        if not source or not doc_id:
             recovered = _doc_id_from_url(meta.get("url"), source)
             if recovered is None:
                 continue

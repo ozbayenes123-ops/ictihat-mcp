@@ -9,11 +9,11 @@ import sys
 
 sys.path.insert(0, "src")
 
-from ictihat_mcp.server import build  # noqa: E402
+from ictihat_mcp.server import build
 
 
 async def main() -> None:
-    _app, sources, settings = build()
+    _app, sources, _settings = build()
     had_error = False
     for name, source in sources.items():
         print(f"== {name} ==")
@@ -24,8 +24,6 @@ async def main() -> None:
                 result = await source.search("mülkiyet", karar_tipi="NormDenetimi", page=1, page_size=3)
             elif name == "emsal":
                 result = await source.search("kira", page=1, page_size=3)
-            else:
-                continue
             print(f"  toplam={result.total} gelen={len(result.hits)}")
             if result.hits:
                 hit = result.hits[0]

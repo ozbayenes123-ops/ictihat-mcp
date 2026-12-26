@@ -17,7 +17,7 @@ DEFAULT_MODEL = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
 
 
 def chunk_key(source: str, doc_id: str, chunk_idx: int, text: str) -> str:
-    raw = f"{source}\x00{doc_id}\x00{chunk_idx}\x00{text[:400]}".encode("utf-8")
+    raw = f"{source}\x00{doc_id}\x00{chunk_idx}\x00{text[:400]}".encode()
     return hashlib.sha256(raw).hexdigest()[:24]
 
 

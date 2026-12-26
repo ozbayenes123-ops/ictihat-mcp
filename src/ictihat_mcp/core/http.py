@@ -12,7 +12,7 @@ import hashlib
 import json as json_lib
 import logging
 import time
-from typing import Any
+from typing import Any, ClassVar
 
 import httpx
 
@@ -21,6 +21,8 @@ from .errors import RateLimited, UpstreamError
 from .ratelimit import TokenBucket
 
 logger = logging.getLogger(__name__)
+
+_SEARCH_CACHE_MAX_ENTRIES = 256
 
 DEFAULT_HEADERS = {
     "Accept": "application/json, text/plain, */*",
@@ -37,10 +39,10 @@ class BaseSourceClient:
 
     name = "base"
     base_url = ""
-    headers: dict[str, str] = {}
+    headers: ClassVar[dict[str, str]] = {}
     verify: bool = True
     max_retries: int = 2
-    search_url_markers: tuple[str, ...] = ("search",)
+    search_url_markers: ClassVar[tuple[str, ...]] = ("search",)
 
     def __init__(self, settings: Settings):
         self.settings = settings
@@ -58,23 +60,15 @@ class BaseSourceClient:
         self._http_lock = asyncio.Lock()
         self._search_cache: dict[str, tuple[float, Any]] = {}
 
-    def _ssl_context(self):  # noqa: ANN202 - kaynaklar gerekirse SSL bağlamı sağlar (örn. legacy TLS)
-        return None
-
-    def _extra_headers(self) -> dict[str, str]:
-        """Her istekte üretilen ek başlıklar (örn. KİK imzalı başlıkları)."""
-        return {}
-
     async def _client(self) -> httpx.AsyncClient:
         if self._http is None:
             async with self._http_lock:
                 if self._http is None:
                     merged = {**DEFAULT_HEADERS, **self.headers}
-                    ctx = self._ssl_context()
                     kwargs: dict[str, Any] = {
                         "headers": merged,
                         "timeout": self.settings.request_timeout_s,
-                        "verify": ctx if ctx is not None else self.verify,
+                        "verify": self.verify,
                         "follow_redirects": True,
                     }
                     if self.base_url:
@@ -88,11 +82,7 @@ class BaseSourceClient:
         for attempt in range(self.max_retries + 1):
             try:
                 await self.bucket.acquire()
-                req_kwargs = dict(kwargs)
-                extra = self._extra_headers()
-                if extra:
-                    req_kwargs["headers"] = {**client.headers, **extra}
-                response = await client.request(method, url, **req_kwargs)
+                response = await client.request(method, url, **kwargs)
             except RateLimited as exc:
                 # Yerel bucket dolu: sınırlı süre bekleyip yeniden dene (hata yerine kuyruk).
                 if attempt < self.max_retries and exc.retry_after_s:
@@ -136,17 +126,30 @@ class BaseSourceClient:
         if ttl > 0 and any(marker in url.lower() for marker in self.search_url_markers):
             raw_key = url + "|" + json_lib.dumps(payload, sort_keys=True, ensure_ascii=False, default=str)
             cache_key = hashlib.sha256(raw_key.encode("utf-8")).hexdigest()
+            now = time.monotonic()
             hit = self._search_cache.get(cache_key)
-            if hit and hit[0] > time.monotonic():
+            if hit and hit[0] > now:
                 return copy.deepcopy(hit[1])
+            if hit:
+                self._search_cache.pop(cache_key, None)
         response = await self._request("POST", url, json=payload)
         try:
             data = response.json()
         except ValueError as exc:
             raise UpstreamError(f"{self.name}: geçersiz JSON yanıtı", source=self.name) from exc
         if cache_key is not None:
-            self._search_cache[cache_key] = (time.monotonic() + ttl, copy.deepcopy(data))
+            now = time.monotonic()
+            self._prune_search_cache(now)
+            self._search_cache[cache_key] = (now + ttl, copy.deepcopy(data))
         return data
+
+    def _prune_search_cache(self, now: float) -> None:
+        expired = [key for key, (expires, _) in self._search_cache.items() if expires <= now]
+        for key in expired:
+            self._search_cache.pop(key, None)
+        while len(self._search_cache) >= _SEARCH_CACHE_MAX_ENTRIES:
+            oldest = min(self._search_cache, key=lambda key: self._search_cache[key][0])
+            self._search_cache.pop(oldest, None)
 
     async def get_json(self, url: str) -> Any:
         response = await self._request("GET", url)

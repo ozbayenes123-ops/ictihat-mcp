@@ -5,7 +5,7 @@ NormDenetimi ve BireyselBasvuru yalnızca `kararTipi` alanıyla ayrılır.
 """
 
 import base64
-from typing import Any, Optional
+from typing import Any, ClassVar
 from urllib.parse import quote
 
 from ..config import Settings
@@ -14,7 +14,7 @@ from ..core.errors import NotFound
 from ..core.http import BaseSourceClient
 from ..core.markdown import html_to_markdown, strip_html
 from ..core.models import DecisionDocument, SearchHit, SearchResult
-from ..core.query import parse_query
+from ..core.query import clean_date_str, parse_query
 
 KARAR_TIPI_NORM = "NormDenetimi"
 KARAR_TIPI_BIREYSEL = "BireyselBasvuru"
@@ -38,7 +38,7 @@ def build_document_url(karar_tipi: str, uuid: str) -> str:
     return f"{host}/kbb/pages/search/{karar_tipi}?id={quote(token)}&type={karar_tipi}"
 
 
-def _first(item: dict, *keys: str) -> Optional[str]:
+def _first(item: dict, *keys: str) -> str | None:
     for key in keys:
         value = item.get(key)
         if value not in (None, ""):
@@ -48,7 +48,7 @@ def _first(item: dict, *keys: str) -> Optional[str]:
 
 class AymSource(BaseSourceClient):
     name = "aym"
-    headers = {"Content-Type": "application/json"}
+    headers: ClassVar[dict[str, str]] = {"Content-Type": "application/json"}
 
     def __init__(self, settings: Settings, cache: DocumentCache):
         super().__init__(settings)
@@ -74,7 +74,7 @@ class AymSource(BaseSourceClient):
                     chamber=_first(item, "heyet", "baskanlik", "davaTuru"),
                     case_no=_first(item, "esasNo", "esas_no"),
                     decision_no=_first(item, "kararNo", "karar_no"),
-                    date=_first(item, "kararTarihi", "tarih"),
+                    date=clean_date_str(_first(item, "kararTarihi", "tarih")),
                     subject=strip_html(_first(item, "kararKonusu", "konu", "baslik")) or None,
                     url=build_document_url(karar_tipi, doc_id),
                 )
